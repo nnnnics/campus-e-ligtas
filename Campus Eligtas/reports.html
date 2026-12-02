@@ -286,7 +286,7 @@
       // 2. Fetch Data from Django Backend (with fallback)
       async function fetchIncidents() {
         try {
-          const response = await fetch('http://127.0.0.1:8000/api/incidents/', {
+          const response = await fetch('https://campus-eligtas-api.onrender.com/api/incidents/', {
             headers: { 'Authorization': `Bearer ${token}` }
           });
           if (response.ok) {
