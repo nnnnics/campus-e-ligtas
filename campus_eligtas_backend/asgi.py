@@ -10,7 +10,7 @@ os.environ.setdefault(
 
 django_asgi_app = get_asgi_application()
 
-from emergencies.routing import websocket_urlpatterns
+from campus_eligtas_backend.routing import websocket_urlpatterns
 
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
