@@ -1,17 +1,21 @@
-
 """
 Django settings for campus_eligtas_backend project.
 """
 
+import os
 from pathlib import Path
+
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-%b#fv4n^#3292qt7x+q+q7%5f2$f$398k7h8=ssj^9=e@j5-1f'
+# On Render, set SECRET_KEY as an environment variable.
+SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-local-dev-only')
 
-DEBUG = True
+# On Render, set DEBUG to False. Locally it defaults to True.
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.onrender.com']
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -34,6 +38,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -65,11 +70,12 @@ WSGI_APPLICATION = 'campus_eligtas_backend.wsgi.application'
 ASGI_APPLICATION = 'campus_eligtas_backend.asgi.application'
 
 # Database
+# Uses Render's PostgreSQL when DATABASE_URL is set, SQLite on your computer.
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
 }
 
 # Password validation
@@ -96,12 +102,21 @@ USE_TZ = True
 
 # Static files
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# HTTPS behind Render's proxy
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # CORS Configuration
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5500",
     "http://localhost:5500",
+    "https://campus-eligtas.onrender.com",
+]
+CSRF_TRUSTED_ORIGINS = [
+    "https://campus-eligtas-api.onrender.com",
+    "https://campus-eligtas.onrender.com",
 ]
 
 # Django REST Framework
@@ -120,4 +135,3 @@ CHANNEL_LAYERS = {
         "BACKEND": "channels.layers.InMemoryChannelLayer",
     },
 }
-
