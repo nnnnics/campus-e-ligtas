@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Building & Node Monitoring - Campus E-LIGTAS</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              red: '#DC2626',
+              'red-dark': '#991B1B',
+              'red-light': '#FEE2E2',
+              beige: '#F7F4EF',
+              'beige-sidebar': '#EFECE6',
+              'beige-border': '#E5E0D8',
+              muted: '#78716C'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Font Awesome & Google Fonts -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+
+  <style>
+    body {
+      background-color: #F7F4EF;
+      color: #292524;
+    }
+
+    @keyframes modalPop {
+      from {
+        opacity: 0;
+        transform: scale(0.95) translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .modal-animate {
+      animation: modalPop 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen flex antialiased">
+
+  <!-- SIDEBAR -->
+  <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-40">
+    <div>
+      <!-- Brand Logo Header -->
+      <div class="p-6 border-b border-brand-beige-border bg-white/40">
+        <h1 class="text-xl font-bold tracking-tight text-brand-red flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved text-2xl"></i> E-LIGTAS
+        </h1>
+        <p class="text-xs text-brand-muted mt-1 font-medium">Emergency Response System</p>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="p-4 space-y-1.5">
+      
+        <a href="verification.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
+          <i class="fa-solid fa-circle-check w-5 text-center text-stone-400"></i> Verification Incidents
+        </a>
+        <a href="buildings.html" class="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-brand-red bg-brand-red-light/80 border-l-4 border-brand-red rounded-r-lg shadow-sm">
+          <i class="fa-solid fa-building w-5 text-center"></i> Building & E-LIgtas Node
+        </a>
+        <a href="reports.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
+          <i class="fa-solid fa-file-lines w-5 text-center text-stone-400"></i> Reports
+        </a>
+        <a href="users.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
+          <i class="fa-solid fa-users w-5 text-center text-stone-400"></i> Admins
+        </a>
+        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
+          <i class="fa-solid fa-gear w-5 text-center text-stone-400"></i> Settings
+        </a>
+      </nav>
+    </div>
+
+    <!-- Footer Logout Link -->
+    <div class="p-4 border-t border-brand-beige-border bg-white/30">
+      <a href="index.html" class="flex items-center justify-center gap-2 w-full py-2.5 text-xs font-semibold text-stone-700 hover:text-brand-red bg-white border border-brand-beige-border hover:border-brand-red/30 rounded-lg transition shadow-sm">
+        <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+      </a>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="ml-64 flex-1 p-8 space-y-8 max-w-[1600px]">
+
+    <!-- HEADER / NAVBAR -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-6 py-4 rounded-xl border border-brand-beige-border shadow-sm">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-stone-800">Building & E-LIGTAS Node Monitoring</h2>
+        <p class="text-sm text-brand-muted">Hardware Status, Telemetry & Sensor Deployment</p>
+      </div>
+
+      <span class="inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200">
+        <i class="fa-solid fa-microchip text-brand-red"></i> IoT Device Management
+      </span>
+    </header>
+
+    <!-- METRICS OVERVIEW CARDS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+
+      <!-- Total Buildings -->
+      <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Total Buildings</p>
+            <h3 id="statTotalBuildings" class="text-3xl font-extrabold text-stone-800 mt-1">15</h3>
+          </div>
+          <div class="p-3 bg-stone-100 text-stone-600 rounded-lg">
+            <i class="fa-solid fa-building text-lg"></i>
+          </div>
+        </div>
+        <p class="text-xs text-stone-500 font-medium mt-3">Monitored Facilities</p>
+      </div>
+
+      <!-- Online Nodes -->
+      <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Online Nodes</p>
+            <h3 id="statOnlineNodes" class="text-3xl font-extrabold text-emerald-700 mt-1">14</h3>
+          </div>
+          <div class="p-3 bg-emerald-50 text-emerald-700 rounded-lg">
+            <i class="fa-solid fa-signal text-lg"></i>
+          </div>
+        </div>
+        <p id="statUptime" class="text-xs text-emerald-700 font-semibold mt-3">93.3% Network Uptime</p>
+      </div>
+
+      <!-- Active Emergency -->
+      <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Active Emergency</p>
+            <h3 id="statActiveEmergency" class="text-3xl font-extrabold text-brand-red mt-1">1</h3>
+          </div>
+          <div class="p-3 bg-red-50 text-brand-red rounded-lg">
+            <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+          </div>
+        </div>
+        <p class="text-xs text-brand-red font-semibold mt-3">Requires Response</p>
+      </div>
+
+      <!-- Maintenance -->
+      <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Maintenance</p>
+            <h3 id="statMaintenance" class="text-3xl font-extrabold text-amber-700 mt-1">2</h3>
+          </div>
+          <div class="p-3 bg-amber-50 text-amber-700 rounded-lg">
+            <i class="fa-solid fa-wrench text-lg"></i>
+          </div>
+        </div>
+        <p class="text-xs text-amber-700 font-semibold mt-3">Scheduled Checkup</p>
+      </div>
+
+    </section>
+
+    <!-- NODE TABLE SECTION -->
+    <section class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm space-y-4">
+
+      <div class="flex items-center justify-between pb-4 border-b border-brand-beige-border">
+        <h3 class="text-lg font-bold text-stone-800">Registered E-LIGTAS Nodes</h3>
+        <button type="button" onclick="openAddNodeModal()" class="px-4 py-2 bg-brand-red hover:bg-brand-red-dark text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
+          <i class="fa-solid fa-plus"></i> Add Node
+        </button>
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm text-stone-700">
+          <thead class="bg-brand-beige text-xs uppercase font-bold text-stone-600 border-b border-brand-beige-border">
+            <tr>
+              <th scope="col" class="px-5 py-3.5">Node ID</th>
+              <th scope="col" class="px-5 py-3.5">Student Name</th>
+              <th scope="col" class="px-5 py-3.5">Student Number</th>
+              <th scope="col" class="px-5 py-3.5">Guardian Number</th>
+              <th scope="col" class="px-5 py-3.5">Connection</th>
+              <th scope="col" class="px-5 py-3.5">Status</th>
+              <th scope="col" class="px-5 py-3.5 text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody id="nodesTableBody" class="divide-y divide-brand-beige-border"></tbody>
+        </table>
+      </div>
+
+    </section>
+
+    <!-- SELECTED NODE INFORMATION -->
+    <section class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm space-y-6">
+
+      <div class="pb-3 border-b border-brand-beige-border flex items-center justify-between">
+        <h3 class="text-lg font-bold text-stone-800">Selected Node & Student Contact Details</h3>
+        <span id="selectedNodeBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-brand-beige text-stone-700 border border-brand-beige-border">
+          Active Selection
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
+        <div class="bg-brand-beige/50 p-4 rounded-lg border border-brand-beige-border">
+          <span class="text-xs font-bold text-brand-muted uppercase tracking-wider">E-LIGTAS Node ID</span>
+          <p id="selectedNodeId" class="text-lg font-bold text-stone-800 mt-1 font-mono">ELN-001</p>
+          <p id="selectedNodeStudentNumber" class="text-xs text-stone-600 mt-1 font-mono">Student #: 2023100123</p>
+        </div>
+
+        <div class="bg-brand-beige/50 p-4 rounded-lg border border-brand-beige-border">
+          <span class="text-xs font-bold text-brand-muted uppercase tracking-wider">Assigned Student</span>
+          <p id="selectedNodeStudentName" class="text-lg font-bold text-stone-800 mt-1">Juan Dela Cruz</p>
+          <p id="selectedNodeGuardian" class="text-xs text-stone-600 mt-1 font-mono">Guardian: +63 917 123 4567</p>
+        </div>
+
+        <div class="bg-brand-beige/50 p-4 rounded-lg border border-brand-beige-border">
+          <span class="text-xs font-bold text-brand-muted uppercase tracking-wider">Last Sync Time</span>
+          <p id="selectedNodeSync" class="text-lg font-bold text-emerald-700 mt-1">Just now</p>
+        </div>
+      </div>
+
+      <div class="space-y-4 pt-2">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-stone-600">Hardware Component Indicators</h4>
+
+        <!-- Indicator Bar 1 -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-bold text-stone-700">
+            <span>Emergency Alert Button Module</span>
+            <span class="text-emerald-700">Active / Operational</span>
+          </div>
+          <div class="w-full bg-stone-100 rounded-full h-3.5 border border-stone-200 overflow-hidden">
+            <div class="bg-emerald-600 h-full rounded-full text-[10px] text-white font-bold flex items-center justify-center" style="width: 100%">
+              100% Operational
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicator Bar 2 -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-bold text-stone-700">
+            <span>Vibration / Motion Sensor (MPU-6050)</span>
+            <span class="text-emerald-700">Active / Calibrated</span>
+          </div>
+          <div class="w-full bg-stone-100 rounded-full h-3.5 border border-stone-200 overflow-hidden">
+            <div class="bg-emerald-600 h-full rounded-full text-[10px] text-white font-bold flex items-center justify-center" style="width: 100%">
+              100% Operational
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicator Bar 3 -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-bold text-stone-700">
+            <span>Wireless Transmission (ESP32 / Wi-Fi)</span>
+            <span class="text-emerald-700">Signal Strong (-62 dBm)</span>
+          </div>
+          <div class="w-full bg-stone-100 rounded-full h-3.5 border border-stone-200 overflow-hidden">
+            <div class="bg-emerald-600 h-full rounded-full text-[10px] text-white font-bold flex items-center justify-center" style="width: 100%">
+              100% Operational
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ADD / EDIT NODE MODAL -->
+  <div id="nodeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-900/50 backdrop-blur-[2px] p-4" role="dialog" aria-modal="true" aria-labelledby="nodeModalTitle">
+    <div id="nodeModalCard" class="modal-animate w-full max-w-lg bg-white rounded-2xl border border-brand-beige-border shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-brand-red text-white flex items-center justify-between">
+        <h3 id="nodeModalTitle" class="text-base font-bold flex items-center gap-2">
+          <i class="fa-solid fa-circle-plus"></i> Add E-LIGTAS Node
+        </h3>
+        <button type="button" onclick="closeNodeModal()" class="text-white/80 hover:text-white transition" aria-label="Close modal">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="nodeForm" onsubmit="saveNode(event)" class="p-6 space-y-4 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="nodeNumberInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              NODE ID / NUMBER *
+            </label>
+            <input id="nodeNumberInput" type="text" required placeholder="ELN-004" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red font-mono">
+            <p id="nodeFormError" class="text-xs text-brand-red font-medium mt-1 hidden"></p>
+          </div>
+
+          <div>
+            <label for="studentNameInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              STUDENT NAME *
+            </label>
+            <input id="studentNameInput" type="text" required placeholder="e.g. Maria Santos" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="studentNumberInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              STUDENT NUMBER *
+            </label>
+            <input id="studentNumberInput" type="text" required placeholder="e.g. 2023100456" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red font-mono">
+          </div>
+
+          <div>
+            <label for="guardianNumberInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              GUARDIAN NUMBER *
+            </label>
+            <input id="guardianNumberInput" type="tel" required placeholder="e.g. 09171234567" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red font-mono">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="connectionInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              CONNECTION
+            </label>
+            <select id="connectionInput" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red">
+              <option value="Online">Online</option>
+              <option value="Offline">Offline</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="statusInput" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
+              STATUS
+            </label>
+            <select id="statusInput" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-brand-red/30 focus:border-brand-red">
+              <option value="Monitoring">Monitoring</option>
+              <option value="Normal">Normal</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Emergency">Emergency</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-brand-beige-border flex items-center justify-end gap-2.5">
+          <button type="button" onclick="closeNodeModal()" class="px-4 py-2 text-xs font-semibold text-stone-700 bg-brand-beige hover:bg-stone-200/70 rounded-lg transition">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-brand-red hover:bg-brand-red-dark rounded-lg transition shadow-sm flex items-center gap-1.5">
+            <i class="fa-solid fa-floppy-disk"></i> Save Node
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    var STORAGE_KEY = 'eligtas_nodes_student_v1';
+
+    var defaultNodes = [
+      {
+        id: 'ELN-001',
+        studentName: 'Juan Dela Cruz',
+        studentNumber: '2023100123',
+        guardianNumber: '09171234567',
+        connection: 'Online',
+        status: 'Monitoring'
+      },
+      {
+        id: 'ELN-002',
+        studentName: 'Maria Santos',
+        studentNumber: '2023100234',
+        guardianNumber: '09182345678',
+        connection: 'Online',
+        status: 'Normal'
+      },
+      {
+        id: 'ELN-003',
+        studentName: 'Jose Reyes',
+        studentNumber: '2023100345',
+        guardianNumber: '09193456789',
+        connection: 'Offline',
+        status: 'Maintenance'
+      }
+    ];
+
+    function loadNodes() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultNodes));
+          return defaultNodes.slice();
+        }
+        var parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length ? parsed : defaultNodes.slice();
+      } catch (e) {
+        return defaultNodes.slice();
+      }
+    }
+
+    var nodesData = loadNodes();
+    var editingIndex = null;
+    var selectedNodeId = nodesData[0] ? nodesData[0].id : 'ELN-001';
+
+    function persistNodes() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nodesData));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'Normal') {
+        return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">Normal</span>';
+      }
+      if (status === 'Maintenance') {
+        return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-red-100 text-brand-red border border-red-200">Maintenance</span>';
+      }
+      if (status === 'Emergency') {
+        return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-red-600 text-white">Emergency</span>';
+      }
+      return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">Monitoring</span>';
+    }
+
+    function getConnectionBadge(connection) {
+      if (connection === 'Online') {
+        return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">● Online</span>';
+      }
+      return '<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-stone-200 text-stone-700 border border-stone-300">● Offline</span>';
+    }
+
+    function renderNodesTable() {
+      var tbody = document.getElementById('nodesTableBody');
+      tbody.innerHTML = '';
+
+      nodesData.forEach(function (node, index) {
+        var isSelected = node.id === selectedNodeId;
+        var tr = document.createElement('tr');
+        tr.className = isSelected
+          ? 'bg-brand-red-light/30 hover:bg-brand-red-light/40 transition'
+          : 'hover:bg-brand-beige/50 transition';
+
+        tr.innerHTML =
+          '<td class="px-5 py-4 font-mono font-bold text-stone-800">' + escapeHtml(node.id) + '</td>' +
+          '<td class="px-5 py-4 font-semibold text-stone-800">' + escapeHtml(node.studentName) + '</td>' +
+          '<td class="px-5 py-4 font-mono text-xs text-stone-700">' + escapeHtml(node.studentNumber) + '</td>' +
+          '<td class="px-5 py-4 font-mono text-xs text-stone-700">' + escapeHtml(node.guardianNumber) + '</td>' +
+          '<td class="px-5 py-4">' + getConnectionBadge(node.connection) + '</td>' +
+          '<td class="px-5 py-4">' + getStatusBadge(node.status) + '</td>' +
+          '<td class="px-5 py-4 text-center whitespace-nowrap space-x-1">' +
+            '<button type="button" onclick="selectNode(' + index + ')" class="p-1.5 text-stone-600 hover:text-brand-red hover:bg-stone-100 rounded transition" title="View Details">' +
+              '<i class="fa-solid fa-eye"></i>' +
+            '</button>' +
+            '<button type="button" onclick="openEditNodeModal(' + index + ')" class="p-1.5 text-stone-600 hover:text-brand-red hover:bg-stone-100 rounded transition" title="Edit Node">' +
+              '<i class="fa-solid fa-pen-to-square"></i>' +
+            '</button>' +
+            '<button type="button" onclick="deleteNode(' + index + ')" class="p-1.5 text-stone-500 hover:text-brand-red hover:bg-red-50 rounded transition" title="Delete Node">' +
+              '<i class="fa-solid fa-trash"></i>' +
+            '</button>' +
+          '</td>';
+
+        tbody.appendChild(tr);
+      });
+
+      updateSelectedTelemetry();
+    }
+
+    function selectNode(index) {
+      if (nodesData[index]) {
+        selectedNodeId = nodesData[index].id;
+        renderNodesTable();
+      }
+    }
+
+    function updateSelectedTelemetry() {
+      var found = null;
+      for (var i = 0; i < nodesData.length; i++) {
+        if (nodesData[i].id === selectedNodeId) {
+          found = nodesData[i];
+          break;
+        }
+      }
+      if (!found && nodesData.length > 0) {
+        found = nodesData[0];
+        selectedNodeId = found.id;
+      }
+
+      var idEl = document.getElementById('selectedNodeId');
+      var studentNumEl = document.getElementById('selectedNodeStudentNumber');
+      var studentNameEl = document.getElementById('selectedNodeStudentName');
+      var guardianEl = document.getElementById('selectedNodeGuardian');
+      var syncEl = document.getElementById('selectedNodeSync');
+
+      if (found) {
+        idEl.textContent = found.id;
+        studentNumEl.textContent = 'Student #: ' + found.studentNumber;
+        studentNameEl.textContent = found.studentName;
+        guardianEl.textContent = 'Guardian: ' + found.guardianNumber;
+        syncEl.textContent = found.connection === 'Online' ? 'Just now' : 'Offline';
+        syncEl.className = found.connection === 'Online'
+          ? 'text-lg font-bold text-emerald-700 mt-1'
+          : 'text-lg font-bold text-stone-500 mt-1';
+      } else {
+        idEl.textContent = '—';
+        studentNumEl.textContent = 'Student #: —';
+        studentNameEl.textContent = 'No Node Selected';
+        guardianEl.textContent = 'Guardian: —';
+        syncEl.textContent = '—';
+      }
+    }
+
+    function openAddNodeModal() {
+      editingIndex = null;
+      document.getElementById('nodeModalTitle').innerHTML = '<i class="fa-solid fa-circle-plus"></i> Add E-LIGTAS Node';
+      document.getElementById('nodeForm').reset();
+
+      var nextNum = nodesData.length + 1;
+      var suggestedId = 'ELN-' + String(nextNum).padStart(3, '0');
+      document.getElementById('nodeNumberInput').value = suggestedId;
+      document.getElementById('nodeFormError').classList.add('hidden');
+
+      showNodeModal();
+    }
+
+    function openEditNodeModal(index) {
+      var node = nodesData[index];
+      if (!node) return;
+
+      editingIndex = index;
+      document.getElementById('nodeModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Node (' + escapeHtml(node.id) + ')';
+      document.getElementById('nodeNumberInput').value = node.id;
+      document.getElementById('studentNameInput').value = node.studentName;
+      document.getElementById('studentNumberInput').value = node.studentNumber;
+      document.getElementById('guardianNumberInput').value = node.guardianNumber;
+      document.getElementById('connectionInput').value = node.connection;
+      document.getElementById('statusInput').value = node.status;
+      document.getElementById('nodeFormError').classList.add('hidden');
+
+      showNodeModal();
+    }
+
+    function showNodeModal() {
+      var modal = document.getElementById('nodeModal');
+      var card = document.getElementById('nodeModalCard');
+      card.classList.remove('modal-animate');
+      void card.offsetWidth;
+      card.classList.add('modal-animate');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('nodeNumberInput').focus();
+    }
+
+    function closeNodeModal() {
+      var modal = document.getElementById('nodeModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingIndex = null;
+    }
+
+    function saveNode(event) {
+      event.preventDefault();
+
+      var nodeId = document.getElementById('nodeNumberInput').value.trim();
+      var studentName = document.getElementById('studentNameInput').value.trim();
+      var studentNumber = document.getElementById('studentNumberInput').value.trim();
+      var guardianNumber = document.getElementById('guardianNumberInput').value.trim();
+      var connection = document.getElementById('connectionInput').value;
+      var status = document.getElementById('statusInput').value;
+      var errorEl = document.getElementById('nodeFormError');
+
+      if (!nodeId || !studentName || !studentNumber || !guardianNumber) {
+        errorEl.textContent = 'Please fill in all required fields.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      for (var i = 0; i < nodesData.length; i++) {
+        if (i !== editingIndex && nodesData[i].id.toLowerCase() === nodeId.toLowerCase()) {
+          errorEl.textContent = 'Node ID "' + nodeId + '" already exists. Use a unique node number.';
+          errorEl.classList.remove('hidden');
+          return;
+        }
+      }
+
+      var updatedNode = {
+        id: nodeId,
+        studentName: studentName,
+        studentNumber: studentNumber,
+        guardianNumber: guardianNumber,
+        connection: connection,
+        status: status
+      };
+
+      if (editingIndex !== null) {
+        var previousId = nodesData[editingIndex].id;
+        nodesData[editingIndex] = updatedNode;
+        if (selectedNodeId === previousId) {
+          selectedNodeId = updatedNode.id;
+        }
+      } else {
+        nodesData.push(updatedNode);
+        selectedNodeId = updatedNode.id;
+      }
+
+      persistNodes();
+      renderNodesTable();
+      closeNodeModal();
+    }
+
+    function deleteNode(index) {
+      if (!nodesData[index]) return;
+      var removed = nodesData[index];
+      nodesData.splice(index, 1);
+      if (selectedNodeId === removed.id) {
+        selectedNodeId = nodesData[0] ? nodesData[0].id : '';
+      }
+      persistNodes();
+      renderNodesTable();
+    }
+
+    document.getElementById('nodeModal').addEventListener('click', function (e) {
+      if (e.target === this) {
+        closeNodeModal();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeNodeModal();
+      }
+    });
+
+    renderNodesTable();
+  </script>
+</body>
+
+</html>

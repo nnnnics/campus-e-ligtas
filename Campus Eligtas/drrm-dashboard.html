@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DRRM Admin | Campus E-LIGTAS</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/role-dashboard.css">
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+
+<body data-required-role="drrm_admin" data-dashboard="drrm">
+
+<aside class="app-sidebar">
+    <div class="brand">
+        <img src="assets/logo.png" alt="Campus E-LIGTAS">
+        <span>Campus E-LIGTAS</span>
+    </div>
+
+    <nav>
+        <a class="active" href="drrm-dashboard.html">Dashboard</a>
+        <a href="verification.html">Incident Verification</a>
+        <a href="reports.html">Emergency Reports</a>
+        <a href="buildings.html">Buildings & Nodes</a>
+    </nav>
+
+    <button data-logout class="logout-btn">Logout</button>
+</aside>
+
+<main class="app-main">
+
+    <header class="page-header">
+        <div>
+            <p class="eyebrow">DISASTER RISK REDUCTION MANAGEMENT</p>
+            <h1>DRRM Operations</h1>
+            <p>Emergency monitoring and response coordination</p>
+        </div>
+
+        <div class="clock">
+            <strong id="live-time">--:--:--</strong>
+            <span id="live-date">Loading date...</span>
+        </div>
+    </header>
+
+    <section class="metric-grid">
+        <article class="metric-card">
+            <span>Total Incidents</span>
+            <strong id="incident-count">—</strong>
+        </article>
+
+        <article class="metric-card">
+            <span>Pending</span>
+            <strong id="pending-count">—</strong>
+        </article>
+
+        <article class="metric-card">
+            <span>Verified</span>
+            <strong id="verified-count">—</strong>
+        </article>
+
+        <article class="metric-card">
+            <span>Resolved</span>
+            <strong id="resolved-count">—</strong>
+        </article>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading">
+            <div>
+                <h2>Campus Emergency Map</h2>
+                <p>Actual building and sensor coordinates</p>
+            </div>
+            <span class="live-label">API DATA</span>
+        </div>
+
+        <div id="campus-map" class="campus-map"></div>
+        <p id="map-message" class="muted">
+            Loading campus locations...
+        </p>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading">
+            <div>
+                <h2>Emergency Incident Queue</h2>
+                <p>Latest incident records</p>
+            </div>
+            <a href="verification.html">Verify Incidents</a>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Incident Type</th>
+                        <th>Building</th>
+                        <th>Status</th>
+                        <th>Date Reported</th>
+                    </tr>
+                </thead>
+                <tbody id="incident-rows">
+                    <tr>
+                        <td colspan="4">Loading incidents...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <p id="page-message" role="status"></p>
+
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/role-dashboard.js"></script>
+
+</body>
+</html>
