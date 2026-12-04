@@ -352,7 +352,7 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
     # ----- Safety Office: dispatch personnel -----
     @action(detail=True, methods=["post"], url_path="dispatch",
             permission_classes=[roles(SAFETY)])
-    def dispatch(self, request, pk=None):
+    def dispatch_personnel(self, request, pk=None):
         unit = str(request.data.get("response_unit", "")).strip()[:100]
 
         if not unit:
