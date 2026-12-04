@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -44,14 +43,8 @@
     }
 
     @keyframes modalPop {
-      from {
-        opacity: 0;
-        transform: scale(0.95) translateY(6px);
-      }
-      to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-      }
+      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
     }
 
     .modal-animate {
@@ -62,7 +55,7 @@
 
 <body class="min-h-screen flex antialiased">
 
-  <!-- SIDEBAR -->
+  <!-- SIDEBAR (menu is built by js/auth.js for the logged-in role) -->
   <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50">
 
     <div>
@@ -75,45 +68,15 @@
         </p>
       </div>
 
-      <nav class="p-4 space-y-1.5">
-        <a href="verification.html"
-          class="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-brand-red bg-brand-red-light/80 border-l-4 border-brand-red rounded-r-lg shadow-sm">
-          <i class="fa-solid fa-circle-check w-5 text-center"></i>
-          Verification Incidents
-        </a>
-
-        <a href="buildings.html"
-          class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-building w-5 text-center text-stone-400"></i>
-          Building & E-LIgtas Node
-        </a>
-
-        <a href="reports.html"
-          class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-file-lines w-5 text-center text-stone-400"></i>
-          Reports
-        </a>
-
-        <a href="users.html"
-          class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-users w-5 text-center text-stone-400"></i>
-          Admins
-        </a>
-
-        <a href="settings.html"
-          class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-gear w-5 text-center text-stone-400"></i>
-          Settings
-        </a>
-      </nav>
+      <nav id="sidebar-nav" class="p-4 space-y-1.5"></nav>
     </div>
 
     <div class="p-4 border-t border-brand-beige-border space-y-2 bg-white/30">
-      <a href="index.html"
-        class="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-600 hover:bg-red-50 hover:text-brand-red rounded-lg transition">
+      <button data-logout type="button"
+        class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-600 hover:bg-red-50 hover:text-brand-red rounded-lg transition">
         <i class="fa-solid fa-right-from-bracket w-5 text-center"></i>
         Logout
-      </a>
+      </button>
 
       <p class="text-[11px] text-brand-muted text-center pt-2 border-t border-brand-beige-border/50">
         E-LIGTAS v1.0
@@ -127,43 +90,41 @@
     <!-- HEADER -->
     <header class="flex items-center justify-between bg-white px-6 py-4 rounded-xl border border-brand-beige-border shadow-sm">
       <div>
-        <h2 class="text-2xl font-bold tracking-tight text-stone-800">
+        <h2 id="pageTitle" class="text-2xl font-bold tracking-tight text-stone-800">
           Emergency Verification Center
         </h2>
-        <p class="text-sm text-brand-muted">
-          Incident Assessment and Dispatch Authorization
+        <p id="pageSubtitle" class="text-sm text-brand-muted">
+          Incident assessment and dispatch authorization
         </p>
       </div>
 
       <span class="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-beige border border-brand-beige-border text-stone-700 shadow-sm">
         <i class="fa-solid fa-building-user text-brand-red"></i>
-        University Emergency Office
+        <span id="role-badge">Safety Office Admin</span>
       </span>
     </header>
 
-    <!-- INCOMING EMERGENCIES -->
+    <!-- ACTIVE EMERGENCIES -->
     <section class="bg-white border border-brand-beige-border rounded-xl shadow-sm overflow-hidden">
 
       <div class="bg-brand-red px-6 py-3.5 text-white font-bold text-base flex items-center justify-between">
         <span class="flex items-center gap-2.5">
           <i class="fa-solid fa-triangle-exclamation animate-bounce"></i>
-          Incoming Emergency Alerts
+          <span id="queueTitle">Incoming Emergency Alerts</span>
         </span>
 
-        <span class="text-xs bg-white/20 font-medium px-2.5 py-1 rounded">
-          Live Database
+        <span id="liveBadge" class="text-xs bg-white/20 font-medium px-2.5 py-1 rounded">
+          Connecting...
         </span>
       </div>
 
       <div id="incidentList" class="p-6 space-y-4">
-        <p class="text-sm text-stone-500">
-          Loading emergency incidents...
-        </p>
+        <p class="text-sm text-stone-500">Loading emergency incidents...</p>
       </div>
 
     </section>
 
-    <!-- VERIFICATION HISTORY -->
+    <!-- HISTORY -->
     <section class="bg-white border border-brand-beige-border rounded-xl p-5 shadow-sm space-y-4">
 
       <div class="flex items-center justify-between">
@@ -172,7 +133,7 @@
           Verification History
         </h3>
 
-        <button onclick="loadIncidents()"
+        <button id="refreshBtn" type="button"
           class="text-xs text-brand-red hover:text-brand-red-dark font-semibold">
           <i class="fa-solid fa-rotate mr-1"></i> Refresh
         </button>
@@ -183,17 +144,19 @@
 
           <thead class="bg-brand-beige text-xs uppercase font-bold text-stone-600 border-b border-brand-beige-border">
             <tr>
-              <th class="px-6 py-3.5">Alert ID</th>
-              <th class="px-6 py-3.5">Building</th>
-              <th class="px-6 py-3.5">Emergency Type</th>
-              <th class="px-6 py-3.5">Decision Status</th>
-              <th class="px-6 py-3.5">Action Taken</th>
+              <th class="px-5 py-3.5">Incident</th>
+              <th class="px-5 py-3.5">Building</th>
+              <th class="px-5 py-3.5">Emergency Type</th>
+              <th class="px-5 py-3.5">Level</th>
+              <th class="px-5 py-3.5">Decision</th>
+              <th class="px-5 py-3.5">Handled By</th>
+              <th class="px-5 py-3.5">Response Unit</th>
             </tr>
           </thead>
 
           <tbody id="historyList" class="divide-y divide-brand-beige-border">
             <tr>
-              <td colspan="5" class="px-6 py-4 text-stone-500">
+              <td colspan="7" class="px-5 py-4 text-stone-500">
                 Loading verification history...
               </td>
             </tr>
@@ -208,357 +171,607 @@
   <!-- POPUP MODAL -->
   <div id="verificationPopup"
     class="fixed inset-0 z-[100] hidden items-center justify-center bg-stone-900/50 backdrop-blur-[2px] p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="popupTitle">
+    role="dialog" aria-modal="true" aria-labelledby="popupTitle">
 
     <div id="popupCard"
       class="modal-animate w-full max-w-md bg-white rounded-2xl border border-brand-beige-border shadow-2xl overflow-hidden">
 
       <div class="p-6 flex items-start gap-4">
-
         <div id="popupIconWrap"
           class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-red-100 text-brand-red">
           <i id="popupIcon" class="fa-solid fa-circle-xmark text-xl"></i>
         </div>
 
         <div class="space-y-1 flex-1">
-          <h3 id="popupTitle" class="text-base font-bold text-stone-800">
-            Notification
-          </h3>
-
-          <p id="popupMessage" class="text-sm text-stone-600 leading-relaxed">
-            Notification message.
-          </p>
+          <h3 id="popupTitle" class="text-base font-bold text-stone-800">Notification</h3>
+          <p id="popupMessage" class="text-sm text-stone-600 leading-relaxed">Message.</p>
         </div>
-
       </div>
 
       <div class="px-6 py-3.5 bg-brand-beige/70 border-t border-brand-beige-border flex justify-end">
-
-        <button id="popupCloseBtn"
-          type="button"
-          onclick="closeVerificationPopup()"
+        <button id="popupCloseBtn" type="button"
           class="px-5 py-2 bg-brand-red hover:bg-brand-red-dark text-white text-xs font-semibold rounded-lg transition shadow-sm">
           OK
         </button>
-
       </div>
     </div>
   </div>
 
-  <!-- JAVASCRIPT -->
-  <script src="js/app.js"></script>
+  <script src="js/auth.js"></script>
 
   <script>
-    const API_URL = "https://campus-eligtas-api.onrender.com/api";
+    (() => {
+      "use strict";
 
-    let incidents = [];
+      // auth.js sends the browser to the login page when the user is not allowed here
+      if (!window.Eligtas) return;
 
-    // GET ACCESS TOKEN
-    function getAccessToken() {
-      return localStorage.getItem("accessToken");
-    }
+      const API_URL = "https://campus-eligtas-api.onrender.com/api";
+      const WS_URL = "wss://campus-eligtas-api.onrender.com/ws/emergency/";
+      const ROLE = window.Eligtas.role;
+      const FINAL_STATUSES = ["resolved", "false_alarm"];
 
-    // POPUP
-    function openVerificationPopup(title, message, type) {
-      const modal = document.getElementById("verificationPopup");
-      const card = document.getElementById("popupCard");
-      const iconWrap = document.getElementById("popupIconWrap");
-      const icon = document.getElementById("popupIcon");
-      const titleEl = document.getElementById("popupTitle");
-      const messageEl = document.getElementById("popupMessage");
-      const closeBtn = document.getElementById("popupCloseBtn");
+      const ROLE_TEXT = {
+        safety_admin: {
+          title: "Emergency Verification Center",
+          subtitle: "Verify alerts, confirm location, escalate Level 2, and dispatch personnel",
+          queue: "Incoming Emergency Alerts"
+        },
+        drrm_admin: {
+          title: "Level 2 Escalations",
+          subtitle: "Confirm Level 2 emergencies escalated by the Safety Office",
+          queue: "Escalated Level 2 Alerts"
+        }
+      };
 
-      titleEl.textContent = title;
-      messageEl.textContent = message;
+      const STATUS_STYLE = {
+        pending: "bg-amber-100 text-amber-800 border-amber-200",
+        verified: "bg-blue-100 text-blue-800 border-blue-200",
+        escalated: "bg-purple-100 text-purple-800 border-purple-200",
+        drrm_confirmed: "bg-indigo-100 text-indigo-800 border-indigo-200",
+        dispatched: "bg-sky-100 text-sky-800 border-sky-200",
+        resolved: "bg-emerald-100 text-emerald-800 border-emerald-200",
+        false_alarm: "bg-stone-200 text-stone-700 border-stone-300"
+      };
 
-      if (type === "confirm") {
-        iconWrap.className =
-          "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-600";
+      const LEVEL_STYLE = {
+        1: "bg-amber-50 text-amber-800 border-amber-200",
+        2: "bg-red-100 text-red-800 border-red-200"
+      };
 
-        icon.className = "fa-solid fa-circle-check text-xl";
+      let incidents = [];
+      let lastSignature = "";
 
-        closeBtn.className =
-          "px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition shadow-sm";
-      } else {
-        iconWrap.className =
-          "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-red-100 text-brand-red";
+      const queueEl = document.getElementById("incidentList");
+      const historyEl = document.getElementById("historyList");
 
-        icon.className = "fa-solid fa-circle-xmark text-xl";
-
-        closeBtn.className =
-          "px-5 py-2 bg-brand-red hover:bg-brand-red-dark text-white text-xs font-semibold rounded-lg transition shadow-sm";
+      // ---------- small helpers ----------
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
       }
 
-      card.classList.remove("modal-animate");
-      void card.offsetWidth;
-      card.classList.add("modal-animate");
-
-      modal.classList.remove("hidden");
-      modal.classList.add("flex");
-
-      closeBtn.focus();
-    }
-
-    function closeVerificationPopup() {
-      const modal = document.getElementById("verificationPopup");
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
-    }
-
-    // DATE FORMATTING
-    function formatDate(dateValue) {
-      if (!dateValue) return "Date unavailable";
-
-      return new Date(dateValue).toLocaleString();
-    }
-
-    // LOAD INCIDENTS FROM DJANGO
-    async function loadIncidents() {
-      const token = getAccessToken();
-      const incidentList = document.getElementById("incidentList");
-
-      if (!token) {
-        incidentList.textContent =
-          "Please log in to view emergency incidents.";
-        return;
+      function badge(text, style) {
+        return el(
+          "span",
+          "inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full border " + style,
+          text
+        );
       }
 
-      try {
-        const response = await fetch(`${API_URL}/incidents/`, {
-          headers: {
-            Authorization: `Bearer ${token}`
+      function formatDate(value) {
+        if (!value) return "Date unavailable";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+        return new Intl.DateTimeFormat("en-PH", {
+          timeZone: "Asia/Manila",
+          dateStyle: "medium",
+          timeStyle: "short"
+        }).format(date);
+      }
+
+      async function callApi(path, options) {
+        const res = await window.Eligtas.authFetch(API_URL + path, options);
+        let data = null;
+
+        try {
+          data = await res.json();
+        } catch (e) {
+          data = null;
+        }
+
+        return { res, data };
+      }
+
+      // ---------- popup and toast ----------
+      function openPopup(title, message, type) {
+        const card = document.getElementById("popupCard");
+        const iconWrap = document.getElementById("popupIconWrap");
+        const icon = document.getElementById("popupIcon");
+        const closeBtn = document.getElementById("popupCloseBtn");
+        const modal = document.getElementById("verificationPopup");
+
+        document.getElementById("popupTitle").textContent = title;
+        document.getElementById("popupMessage").textContent = message;
+
+        if (type === "confirm") {
+          iconWrap.className = "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-600";
+          icon.className = "fa-solid fa-circle-check text-xl";
+          closeBtn.className = "px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition shadow-sm";
+        } else {
+          iconWrap.className = "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-red-100 text-brand-red";
+          icon.className = "fa-solid fa-circle-xmark text-xl";
+          closeBtn.className = "px-5 py-2 bg-brand-red hover:bg-brand-red-dark text-white text-xs font-semibold rounded-lg transition shadow-sm";
+        }
+
+        card.classList.remove("modal-animate");
+        void card.offsetWidth;
+        card.classList.add("modal-animate");
+
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+        closeBtn.focus();
+      }
+
+      function closePopup() {
+        const modal = document.getElementById("verificationPopup");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      function toast(message) {
+        const node = el(
+          "div",
+          "fixed top-4 right-4 z-[120] max-w-sm bg-brand-red text-white text-sm font-semibold px-4 py-3 rounded-lg shadow-lg",
+          message
+        );
+        document.body.appendChild(node);
+        setTimeout(() => node.remove(), 6000);
+      }
+
+      // ---------- loading ----------
+      function showListMessage(message) {
+        lastSignature = "";
+        queueEl.replaceChildren(el("p", "text-sm text-stone-500", message));
+      }
+
+      function listHasFocus() {
+        const active = document.activeElement;
+        return Boolean(
+          active && active.tagName === "INPUT" && queueEl.contains(active)
+        );
+      }
+
+      async function loadIncidents(force) {
+        try {
+          const { res, data } = await callApi("/incidents/");
+
+          if (res.status === 403) {
+            showListMessage("Your account is not allowed to view incidents.");
+            return;
           }
-        });
 
-        if (response.status === 401) {
-          incidentList.textContent =
-            "Your login session has expired. Please log in again.";
-          return;
+          if (!res.ok) {
+            throw new Error("Status " + res.status);
+          }
+
+          incidents = Array.isArray(data) ? data : ((data && data.results) || []);
+
+          const signature = JSON.stringify(
+            incidents.map(i => [i.id, i.status, i.response_unit])
+          );
+
+          // Do not redraw if nothing changed, or while someone is typing
+          if (!force && signature === lastSignature) return;
+          if (!force && listHasFocus()) return;
+
+          lastSignature = signature;
+
+          renderQueue();
+          renderHistory();
+
+        } catch (error) {
+          console.error("Incident loading error:", error);
+          showListMessage(
+            "Could not reach the server. It may be waking up. Press Refresh in a moment."
+          );
         }
-
-        if (!response.ok) {
-          throw new Error("Unable to load incidents.");
-        }
-
-        const data = await response.json();
-
-        incidents = Array.isArray(data)
-          ? data
-          : (data.results || []);
-
-        renderIncidents();
-        renderHistory();
-
-      } catch (error) {
-        console.error("Incident loading error:", error);
-
-        incidentList.textContent =
-          "Could not connect to the server. Please check that Django is running.";
-      }
-    }
-
-    // DISPLAY PENDING INCIDENTS
-    function renderIncidents() {
-      const container = document.getElementById("incidentList");
-      container.innerHTML = "";
-
-      const pendingIncidents = incidents.filter(
-        incident => incident.status === "pending"
-      );
-
-      if (pendingIncidents.length === 0) {
-        container.innerHTML =
-          '<p class="text-sm text-stone-500">There are no pending emergency incidents.</p>';
-        return;
       }
 
-      pendingIncidents.forEach(incident => {
-        const card = document.createElement("div");
+      // ---------- workflow actions ----------
+      async function runAction(incidentId, path, body, button, busyText) {
+        const originalHtml = button.innerHTML;
 
-        card.className =
-          "border border-brand-beige-border rounded-xl p-5 space-y-4";
+        button.disabled = true;
+        button.textContent = busyText;
 
-        const heading = document.createElement("h3");
-        heading.className = "text-base font-bold text-stone-800";
-        heading.textContent = `Emergency Incident #${incident.id}`;
+        try {
+          const { res, data } = await callApi(
+            "/incidents/" + incidentId + "/" + path + "/",
+            { method: "POST", body: JSON.stringify(body || {}) }
+          );
 
-        const details = document.createElement("div");
-        details.className = "grid grid-cols-1 md:grid-cols-2 gap-3 text-sm";
+          if (!res.ok) {
+            throw new Error(
+              (data && (data.error || data.detail)) || "The action failed."
+            );
+          }
+
+          openPopup("Done", (data && data.message) || "Action completed.", "confirm");
+          await loadIncidents(true);
+
+        } catch (error) {
+          console.error("Action error:", error);
+          openPopup("Action Failed", error.message, "reject");
+          button.disabled = false;
+          button.innerHTML = originalHtml;
+        }
+      }
+
+      function actionButton(label, icon, colors, onClick) {
+        const button = el(
+          "button",
+          "px-5 py-2.5 text-white font-semibold text-xs rounded-lg transition shadow-sm " + colors
+        );
+        button.type = "button";
+
+        const i = el("i", "fa-solid " + icon + " mr-1");
+        button.append(i, document.createTextNode(label));
+
+        button.addEventListener("click", () => onClick(button));
+        return button;
+      }
+
+      function textInput(placeholder) {
+        const input = el(
+          "input",
+          "flex-1 min-w-[220px] px-3.5 py-2.5 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-red/50"
+        );
+        input.type = "text";
+        input.maxLength = 100;
+        input.placeholder = placeholder;
+        return input;
+      }
+
+      function buildActions(incident) {
+        const bar = el(
+          "div",
+          "flex flex-wrap items-center gap-3 pt-3 border-t border-brand-beige-border"
+        );
+
+        // ----- Safety Office -----
+        if (ROLE === "safety_admin") {
+
+          if (incident.status === "pending") {
+            const remarks = textInput("Remarks (optional, used when rejecting)");
+
+            bar.append(
+              actionButton(
+                "Confirm Emergency & Location", "fa-circle-check",
+                "bg-emerald-600 hover:bg-emerald-700",
+                btn => runAction(incident.id, "confirm", {}, btn, "Confirming...")
+              ),
+              actionButton(
+                "Reject (False Alarm)", "fa-circle-xmark",
+                "bg-stone-600 hover:bg-stone-700",
+                btn => runAction(
+                  incident.id, "reject", { remarks: remarks.value }, btn, "Rejecting..."
+                )
+              ),
+              remarks
+            );
+            return bar;
+          }
+
+          if (incident.status === "verified" && incident.level === 2) {
+            bar.append(
+              actionButton(
+                "Escalate to DRRM", "fa-arrow-up-right-from-square",
+                "bg-purple-600 hover:bg-purple-700",
+                btn => runAction(incident.id, "escalate", {}, btn, "Escalating...")
+              ),
+              el("span", "text-xs text-stone-500",
+                "Level 2: DRRM must confirm before dispatch.")
+            );
+            return bar;
+          }
+
+          if (
+            (incident.status === "verified" && incident.level === 1) ||
+            incident.status === "drrm_confirmed"
+          ) {
+            const unit = textInput("Response unit or personnel (e.g. Safety Team Alpha)");
+
+            bar.append(
+              unit,
+              actionButton(
+                "Dispatch Personnel", "fa-truck-medical",
+                "bg-brand-red hover:bg-brand-red-dark",
+                btn => {
+                  if (!unit.value.trim()) {
+                    openPopup("Response Unit Needed",
+                      "Enter the personnel or unit being dispatched.", "reject");
+                    return;
+                  }
+                  runAction(
+                    incident.id, "dispatch",
+                    { response_unit: unit.value.trim() }, btn, "Dispatching..."
+                  );
+                }
+              )
+            );
+            return bar;
+          }
+
+          if (incident.status === "escalated") {
+            bar.append(el("span", "text-xs text-purple-700 font-semibold",
+              "Waiting for DRRM confirmation."));
+            return bar;
+          }
+
+          if (incident.status === "dispatched") {
+            bar.append(
+              actionButton(
+                "Mark as Resolved", "fa-flag-checkered",
+                "bg-emerald-600 hover:bg-emerald-700",
+                btn => runAction(incident.id, "resolve", {}, btn, "Saving...")
+              )
+            );
+            return bar;
+          }
+        }
+
+        // ----- DRRM -----
+        if (ROLE === "drrm_admin") {
+          if (incident.status === "escalated") {
+            bar.append(
+              actionButton(
+                "Confirm Level 2 Emergency", "fa-circle-check",
+                "bg-emerald-600 hover:bg-emerald-700",
+                btn => runAction(incident.id, "drrm-confirm", {}, btn, "Confirming...")
+              )
+            );
+            return bar;
+          }
+
+          bar.append(el("span", "text-xs text-stone-500",
+            "No action needed from DRRM right now."));
+          return bar;
+        }
+
+        return null;
+      }
+
+      // ---------- rendering ----------
+      function buildCard(incident) {
+        const card = el(
+          "div",
+          "border border-brand-beige-border rounded-xl p-5 space-y-4"
+        );
+
+        const top = el("div", "flex flex-wrap items-center justify-between gap-2");
+        top.appendChild(
+          el("h3", "text-base font-bold text-stone-800", "Emergency Incident #" + incident.id)
+        );
+
+        const badges = el("div", "flex items-center gap-2");
+        badges.append(
+          badge("Level " + incident.level, LEVEL_STYLE[incident.level] || LEVEL_STYLE[1]),
+          badge(
+            incident.status_label || incident.status,
+            STATUS_STYLE[incident.status] || STATUS_STYLE.false_alarm
+          )
+        );
+        top.appendChild(badges);
 
         const fields = [
-          ["Incident ID", incident.id],
           ["Building", incident.building_name || "Unknown building"],
           ["Emergency Type", incident.trigger_type || "Not specified"],
+          ["Student", incident.student_name || "Not assigned"],
           ["Date & Time", formatDate(incident.created_at)]
         ];
 
+        if (incident.verified_by_name) {
+          fields.push(["Verified by", incident.verified_by_name]);
+        }
+        if (incident.drrm_confirmed_by_name) {
+          fields.push(["DRRM confirmed by", incident.drrm_confirmed_by_name]);
+        }
+        if (incident.response_unit) {
+          fields.push([
+            "Dispatched",
+            incident.response_unit +
+              (incident.dispatched_by_name ? " (by " + incident.dispatched_by_name + ")" : "")
+          ]);
+        }
+
+        const details = el("div", "grid grid-cols-1 md:grid-cols-2 gap-3 text-sm");
+
         fields.forEach(([label, value]) => {
-          const item = document.createElement("div");
-
-          const labelElement = document.createElement("span");
-          labelElement.className = "text-brand-muted font-medium";
-          labelElement.textContent = `${label}: `;
-
-          const valueElement = document.createElement("span");
-          valueElement.className = "font-semibold text-stone-800";
-          valueElement.textContent = value;
-
-          item.append(labelElement, valueElement);
+          const item = el("div");
+          item.append(
+            el("span", "text-brand-muted font-medium", label + ": "),
+            el("span", "font-semibold text-stone-800", value)
+          );
           details.appendChild(item);
         });
 
-        const actions = document.createElement("div");
-        actions.className =
-          "flex items-center gap-3 pt-3 border-t border-brand-beige-border";
+        // Location link
+        const lat = Number(incident.latitude);
+        const lng = Number(incident.longitude);
 
-        const confirmButton = document.createElement("button");
-        confirmButton.type = "button";
-        confirmButton.className =
-          "px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition shadow-sm";
+        if (
+          incident.latitude !== null && incident.longitude !== null &&
+          Number.isFinite(lat) && Number.isFinite(lng)
+        ) {
+          const item = el("div");
+          const link = el("a", "font-semibold text-brand-red hover:underline",
+            lat.toFixed(5) + ", " + lng.toFixed(5) + " (open map)");
+          link.href =
+            "https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lng +
+            "#map=19/" + lat + "/" + lng;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
 
-        confirmButton.innerHTML =
-          '<i class="fa-solid fa-circle-check mr-1"></i> Confirm Emergency';
+          item.append(el("span", "text-brand-muted font-medium", "Location: "), link);
+          details.appendChild(item);
+        }
 
-        confirmButton.addEventListener("click", () => {
-          confirmAlert(incident.id, confirmButton);
-        });
+        card.append(top, details);
 
-        actions.appendChild(confirmButton);
+        // Recent activity
+        const logs = Array.isArray(incident.logs) ? incident.logs.slice(-5) : [];
+        if (logs.length > 0) {
+          const list = el("ul", "text-xs text-stone-500 space-y-1");
+          logs.forEach(log => {
+            list.appendChild(el(
+              "li", "",
+              formatDate(log.created_at) + " - " + log.action +
+                (log.performed_by_name ? " by " + log.performed_by_name : "")
+            ));
+          });
+          card.appendChild(list);
+        }
 
-        card.append(heading, details, actions);
-        container.appendChild(card);
-      });
-    }
+        const actions = buildActions(incident);
+        if (actions) card.appendChild(actions);
 
-    // DISPLAY VERIFICATION HISTORY
-    function renderHistory() {
-      const historyList = document.getElementById("historyList");
-      historyList.innerHTML = "";
-
-      const history = incidents.filter(
-        incident => incident.status !== "pending"
-      );
-
-      if (history.length === 0) {
-        historyList.innerHTML = `
-          <tr>
-            <td colspan="5" class="px-6 py-4 text-stone-500">
-              No verification history yet.
-            </td>
-          </tr>`;
-        return;
+        return card;
       }
 
-      history.forEach(incident => {
-        const row = document.createElement("tr");
-        row.className = "hover:bg-brand-beige/50 transition";
-
-        const values = [
-          incident.id,
-          incident.building_name || "Unknown building",
-          incident.trigger_type || "Not specified",
-          incident.status === "verified"
-            ? "Confirmed"
-            : incident.status === "false_alarm"
-              ? "Rejected"
-              : incident.status,
-          incident.status === "verified"
-            ? "Forwarded to DRRM"
-            : incident.status === "false_alarm"
-              ? "Marked as false alarm"
-              : incident.status
-        ];
-
-        values.forEach(value => {
-          const cell = document.createElement("td");
-          cell.className = "px-6 py-4";
-          cell.textContent = value;
-          row.appendChild(cell);
-        });
-
-        historyList.appendChild(row);
-      });
-    }
-
-    // CONFIRM EMERGENCY THROUGH DJANGO
-    async function confirmAlert(incidentId, button) {
-      const token = getAccessToken();
-
-      if (!token) {
-        openVerificationPopup(
-          "Login Required",
-          "Please log in again before confirming an emergency.",
-          "reject"
-        );
-        return;
-      }
-
-      button.disabled = true;
-      button.textContent = "Confirming...";
-
-      try {
-        const response = await fetch(
-          `${API_URL}/incidents/${incidentId}/confirm/`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json"
-            }
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.error || data.detail || "Emergency confirmation failed."
+      function renderQueue() {
+        const active = incidents
+          .filter(i => !FINAL_STATUSES.includes(i.status))
+          .sort((a, b) =>
+            b.level - a.level || new Date(b.created_at) - new Date(a.created_at)
           );
+
+        queueEl.replaceChildren();
+
+        if (active.length === 0) {
+          queueEl.appendChild(el(
+            "p", "text-sm text-stone-500",
+            ROLE === "drrm_admin"
+              ? "There are no escalated Level 2 emergencies."
+              : "There are no active emergency incidents."
+          ));
+          return;
         }
 
-        openVerificationPopup(
-          "Emergency Confirmed",
-          data.message ||
-            "Emergency confirmed. DRRM and USTP Admin have been notified.",
-          "confirm"
-        );
-
-        await loadIncidents();
-
-      } catch (error) {
-        console.error("Confirmation error:", error);
-
-        openVerificationPopup(
-          "Confirmation Failed",
-          error.message,
-          "reject"
-        );
-
-        button.disabled = false;
-        button.textContent = "Confirm Emergency";
+        active.forEach(incident => queueEl.appendChild(buildCard(incident)));
       }
-    }
 
-    // CLOSE POPUP
-    document.getElementById("verificationPopup")
-      .addEventListener("click", function(event) {
-        if (event.target === this) {
-          closeVerificationPopup();
+      function renderHistory() {
+        const history = incidents.filter(i => FINAL_STATUSES.includes(i.status));
+
+        historyEl.replaceChildren();
+
+        if (history.length === 0) {
+          const row = el("tr");
+          const cell = el("td", "px-5 py-4 text-stone-500", "No verification history yet.");
+          cell.colSpan = 7;
+          row.appendChild(cell);
+          historyEl.appendChild(row);
+          return;
         }
+
+        history.forEach(incident => {
+          const row = el("tr", "hover:bg-brand-beige/50 transition");
+
+          const values = [
+            "#" + incident.id,
+            incident.building_name || "Unknown building",
+            incident.trigger_type || "Not specified",
+            "Level " + incident.level,
+            incident.status === "resolved" ? "Resolved" : "False alarm",
+            incident.status === "false_alarm"
+              ? (incident.verified_by_name || "-")
+              : (incident.dispatched_by_name || incident.verified_by_name || "-"),
+            incident.response_unit || "-"
+          ];
+
+          values.forEach(value => row.appendChild(el("td", "px-5 py-4", value)));
+          historyEl.appendChild(row);
+        });
+      }
+
+      // ---------- live notifications ----------
+      const liveBadge = document.getElementById("liveBadge");
+      let retries = 0;
+
+      function setLive(connected) {
+        liveBadge.textContent = connected ? "Live" : "Auto-refresh (15s)";
+      }
+
+      function connectLive() {
+        let socket;
+
+        try {
+          socket = new WebSocket(
+            WS_URL + "?token=" + encodeURIComponent(window.Eligtas.token)
+          );
+        } catch (e) {
+          setLive(false);
+          return;
+        }
+
+        socket.onopen = () => {
+          retries = 0;
+          setLive(true);
+        };
+
+        socket.onmessage = event => {
+          try {
+            const message = JSON.parse(event.data);
+
+            if (message.type === "emergency_notification") {
+              toast(message.emergency.message || "New emergency update.");
+              loadIncidents(true);
+            }
+          } catch (e) {
+            console.error("Bad live message", e);
+          }
+        };
+
+        socket.onclose = event => {
+          setLive(false);
+
+          // 4401 / 4403 mean this account may not connect: stop retrying
+          if (event.code === 4401 || event.code === 4403) return;
+
+          retries += 1;
+          setTimeout(connectLive, Math.min(30000, 2000 * retries));
+        };
+      }
+
+      // ---------- start ----------
+      const text = ROLE_TEXT[ROLE];
+
+      if (text) {
+        document.getElementById("pageTitle").textContent = text.title;
+        document.getElementById("pageSubtitle").textContent = text.subtitle;
+        document.getElementById("queueTitle").textContent = text.queue;
+      }
+
+      document.getElementById("popupCloseBtn").addEventListener("click", closePopup);
+      document.getElementById("refreshBtn").addEventListener("click", () => loadIncidents(true));
+
+      document.getElementById("verificationPopup").addEventListener("click", function (event) {
+        if (event.target === this) closePopup();
       });
 
-    document.addEventListener("keydown", function(event) {
-      if (event.key === "Escape") {
-        closeVerificationPopup();
-      }
-    });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape") closePopup();
+      });
 
-    // INITIAL LOAD
-    document.addEventListener("DOMContentLoaded", function() {
-      loadIncidents();
-    });
+      setLive(false);
+      loadIncidents(true);
+      connectLive();
+      setInterval(() => loadIncidents(false), 15000);
+    })();
   </script>
 
 </body>
