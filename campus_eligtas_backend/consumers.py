@@ -5,6 +5,9 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
 
+# Who may receive live emergency notifications
+ALLOWED_ROLES = ["safety_admin", "drrm_admin", "university_admin"]
+
 
 @database_sync_to_async
 def get_user_from_token(token):
@@ -12,9 +15,12 @@ def get_user_from_token(token):
 
     User = get_user_model()
 
-    return User.objects.get(
-        id=validated_token["user_id"]
-    )
+    user = User.objects.get(id=validated_token["user_id"])
+
+    if not user.is_active:
+        raise ValueError("Inactive user")
+
+    return user
 
 
 class EmergencyNotificationConsumer(AsyncJsonWebsocketConsumer):
@@ -35,14 +41,13 @@ class EmergencyNotificationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4401)
             return
 
-        # Only DRRM and USTP Admin may receive emergency notifications.
-        if self.user.role not in ["drrm_admin", "university_admin"]:
+        # Safety Office gets new alerts, DRRM gets Level 2 escalations,
+        # USTP Admin gets dispatch notifications.
+        if getattr(self.user, "role", None) not in ALLOWED_ROLES:
             await self.close(code=4403)
             return
 
-        self.group_name = (
-            f"emergency_notifications_{self.user.role}"
-        )
+        self.group_name = f"emergency_notifications_{self.user.role}"
 
         await self.channel_layer.group_add(
             self.group_name,

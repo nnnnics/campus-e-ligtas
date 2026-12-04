@@ -1,5 +1,7 @@
-from django.db import models
+import secrets
+
 from django.conf import settings
+from django.db import models
 
 
 class Building(models.Model):
@@ -29,50 +31,131 @@ class Node(models.Model):
     building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name="nodes")
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
-    sensors = models.JSONField(default=list)  # Example: ["Fire", "Vibration", "Smoke"]
+    sensors = models.JSONField(default=list)  # Example: ["Button", "Vibration", "GPS"]
     connection = models.CharField(max_length=20, choices=CONNECTION_CHOICES, default="offline")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="normal")
     last_update = models.DateTimeField(auto_now=True)
+
+    # Wearable owner (shown on the Building & Nodes page)
+    student_name = models.CharField(max_length=100, blank=True)
+    student_number = models.CharField(max_length=20, blank=True)
+    guardian_number = models.CharField(max_length=20, blank=True)
+
+    # Secret the ESP32 sends with each alert. Never expose it in the API.
+    device_key = models.CharField(max_length=64, blank=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        if not self.device_key:
+            self.device_key = secrets.token_hex(16)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.node_id} - {self.building.name}"
 
 
 class Incident(models.Model):
+    TYPE_CHOICES = (
+        ("Medical", "Medical"),
+        ("Earthquake", "Earthquake"),
+    )
+
+    LEVEL_CHOICES = (
+        (1, "Level 1"),
+        (2, "Level 2"),
+    )
+
+    # Level 1: pending -> verified -> dispatched -> resolved
+    # Level 2: pending -> verified -> escalated -> drrm_confirmed -> dispatched -> resolved
+    # Rejected: pending -> false_alarm
     STATUS_CHOICES = (
         ("pending", "Pending Verification"),
         ("verified", "Verified"),
-        ("false_alarm", "False Alarm"),
+        ("escalated", "Escalated to DRRM"),
+        ("drrm_confirmed", "Confirmed by DRRM"),
+        ("dispatched", "Personnel Dispatched"),
         ("resolved", "Resolved"),
+        ("false_alarm", "False Alarm"),
     )
 
     node = models.ForeignKey(Node, on_delete=models.SET_NULL, null=True, blank=True)
     building = models.ForeignKey(Building, on_delete=models.CASCADE)
-    trigger_type = models.CharField(max_length=50)  # e.g., Fire, Vibration, Manual
+    trigger_type = models.CharField(max_length=50, choices=TYPE_CHOICES)  # Medical or Earthquake
+    level = models.PositiveSmallIntegerField(choices=LEVEL_CHOICES, default=1)
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="pending")
-    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    # GPS sent by the wearable device
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Step 1: Safety Office verifies (also used for rejecting a false alarm)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    location_confirmed = models.BooleanField(default=False)
+
+    # Step 2 (Level 2 only): Safety Office escalates, DRRM confirms
+    escalated_at = models.DateTimeField(null=True, blank=True)
+    drrm_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="drrm_confirmed_incidents"
+    )
+    drrm_confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    # Step 3: Safety Office dispatches personnel
+    dispatched_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="dispatched_incidents"
+    )
+    dispatched_at = models.DateTimeField(null=True, blank=True)
+    response_unit = models.CharField(max_length=100, blank=True)  # e.g., DRRM Team Alpha
+
     resolved_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        ordering = ["-created_at"]
+
     def __str__(self):
-        return f"{self.trigger_type} at {self.building.name} ({self.status})"
+        return f"{self.trigger_type} L{self.level} at {self.building.name} ({self.status})"
+
+
+class IncidentLog(models.Model):
+    """Audit trail: one row for every action taken on an incident."""
+
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="logs")
+    action = models.CharField(max_length=100)  # e.g., "Verified", "Escalated", "Dispatched"
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="incident_logs"
+    )
+    remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Incident {self.incident_id}: {self.action}"
 
 
 class SystemSetting(models.Model):
     system_name = models.CharField(max_length=100, default="Campus E-LIGTAS")
     campus_location = models.CharField(max_length=100, default="University Campus")
     system_description = models.TextField(default="Geospatial IoT-based Emergency Response System")
-    
+
     # Alert Toggles
     enable_notifications = models.BooleanField(default=True)
-    send_to_emergency_office = models.BooleanField(default=True)
-    forward_to_drrm = models.BooleanField(default=True)
-    
+    send_to_emergency_office = models.BooleanField(default=True)  # Safety Office alerts
+    forward_to_drrm = models.BooleanField(default=True)           # Level 2 escalations to DRRM
+
     # Node Defaults
     node_update_interval = models.IntegerField(default=5)  # in seconds
-    sensor_monitoring = models.CharField(max_length=100, default="Fire + Smoke + Vibration")
+    sensor_monitoring = models.CharField(max_length=100, default="Medical + Earthquake")
     default_node_status = models.CharField(max_length=20, default="Active")
-    
+
     # Security Switches
     enable_rbac = models.BooleanField(default=True)
     enable_activity_logging = models.BooleanField(default=True)
