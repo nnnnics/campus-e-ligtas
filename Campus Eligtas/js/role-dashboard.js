@@ -1,7 +1,7 @@
-// js/role-dashboard.js  (version 3)
+// js/role-dashboard.js  (version 4)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
 // Every part of the dashboard loads on its own, so one failing request
-// can no longer blank the whole page. The map stays on the USTP campus.
+// can no longer blank the whole page. The map shows only the USTP campus.
 (() => {
   "use strict";
 
@@ -20,8 +20,9 @@
   const STALE_MS = 120000;       // hide personnel not updated for 2 minutes
   const FINAL_STATUSES = ["resolved", "false_alarm"];
 
-  // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
-  // Edit these corners to match the real campus boundary.
+  // ---- USTP Cagayan de Oro campus area [latitude, longitude] ----
+  // The map shows exactly this area and nothing outside it.
+  // Edit these corners to match the real campus.
   // Tip: add ?pick=1 to the page address, then right-click a corner of the
   // campus on the map to read its coordinates.
   const CAMPUS_POLYGON = [
@@ -30,6 +31,9 @@
     [8.4842, 124.6580],
     [8.4842, 124.6550]
   ];
+
+  // Widest the map is allowed to be on screen (pixels)
+  const MAP_MAX_WIDTH = 680;
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
 
@@ -156,19 +160,35 @@
   // Map
   // ------------------------------------------------------------
   let map = null;
+  let campusBounds = null;
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
 
   function injectStyles() {
     const style = document.createElement("style");
     style.textContent =
+      // pulsing emergency marker
       ".eligtas-pulse{display:block;width:18px;height:18px;border-radius:50%;" +
       "background:#DC2626;border:3px solid #fff;" +
       "box-shadow:0 0 0 0 rgba(220,38,38,.7);animation:eligtasPulse 1.4s infinite}" +
       ".eligtas-pulse.level2{background:#7F1D1D}" +
       "@keyframes eligtasPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.7)}" +
-      "100%{box-shadow:0 0 0 18px rgba(220,38,38,0)}}";
+      "100%{box-shadow:0 0 0 18px rgba(220,38,38,0)}}" +
+      // permanent building name labels
+      ".eligtas-label{background:#fff;border:1px solid #991B1B;border-radius:4px;" +
+      "color:#7F1D1D;font:600 11px Inter,sans-serif;padding:1px 6px;box-shadow:none}" +
+      ".eligtas-label:before{display:none}";
     document.head.appendChild(style);
+  }
+
+  // Frame the campus exactly: no zooming out, no moving away from it
+  function fitCampus() {
+    if (!map) return;
+
+    map.setMinZoom(0);
+    map.invalidateSize();
+    map.fitBounds(campusBounds, { animate: false });
+    map.setMinZoom(map.getZoom());
   }
 
   function initializeMap() {
@@ -179,35 +199,37 @@
       return false;
     }
 
-    const campus = L.latLngBounds(CAMPUS_POLYGON);
+    campusBounds = L.latLngBounds(CAMPUS_POLYGON);
+
+    // Give the map frame the same shape as the campus
+    const midLat = (campusBounds.getNorth() + campusBounds.getSouth()) / 2;
+    const widthM =
+      (campusBounds.getEast() - campusBounds.getWest()) *
+      111320 * Math.cos(midLat * Math.PI / 180);
+    const heightM =
+      (campusBounds.getNorth() - campusBounds.getSouth()) * 110574;
+
+    element.style.width = "100%";
+    element.style.maxWidth = MAP_MAX_WIDTH + "px";
+    element.style.height = "auto";
+    element.style.aspectRatio = widthM.toFixed(1) + " / " + heightM.toFixed(1);
+    element.style.margin = "0 auto";
 
     map = L.map(element, {
-      minZoom: 17,
       maxZoom: 19,
-      maxBounds: campus.pad(0.5),
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      maxBounds: campusBounds,
       maxBoundsViscosity: 1.0
     });
 
-    map.fitBounds(campus, { padding: [20, 20] });
+    fitCampus();
+    window.addEventListener("resize", fitCampus);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
-
-    // Dim everything outside the campus and outline the campus
-    L.polygon(
-      [[[-85, -180], [-85, 180], [85, 180], [85, -180]], CAMPUS_POLYGON],
-      { stroke: false, fillColor: "#1c1917", fillOpacity: 0.45, interactive: false }
-    ).addTo(map);
-
-    L.polygon(CAMPUS_POLYGON, {
-      color: "#DC2626",
-      weight: 3,
-      dashArray: "6 6",
-      fill: false,
-      interactive: false
     }).addTo(map);
 
     // Helper for setting the exact boundary: open the page with ?pick=1
@@ -241,6 +263,7 @@
       : "No valid building or node coordinates found in the database.";
   }
 
+  // Buildings: pin with a permanent name label
   function renderBuildings(buildings) {
     layers.buildings.clearLayers();
     const points = [];
@@ -249,12 +272,18 @@
       if (!validCoordinate(building.latitude, building.longitude)) return;
 
       const point = [Number(building.latitude), Number(building.longitude)];
+      const name = building.name || "Building";
 
       L.marker(point)
         .bindPopup(
-          "<strong>" + escapeHtml(building.name || "Building") + "</strong><br>" +
+          "<strong>" + escapeHtml(name) + "</strong><br>" +
           "<span>Campus building</span>"
         )
+        .bindTooltip(escapeHtml(name), {
+          permanent: true,
+          direction: "right",
+          className: "eligtas-label"
+        })
         .addTo(layers.buildings);
 
       points.push(point);
