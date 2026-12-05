@@ -37,9 +37,6 @@
     <link rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
 
-    <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/role-dashboard.css">
-
     <link rel="stylesheet"
           href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
@@ -63,11 +60,10 @@
       data-dashboard="safety"
       class="min-h-screen flex antialiased">
 
-    <!-- SIDEBAR -->
+    <!-- SIDEBAR (menu is built by js/auth.js) -->
     <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50">
 
         <div>
-
             <div class="p-6 border-b border-brand-beige-border bg-white/40">
                 <h1 class="text-xl font-bold tracking-tight text-brand-red flex items-center gap-2">
                     <i class="fa-solid fa-shield-halved text-2xl"></i>
@@ -79,39 +75,15 @@
                 </p>
             </div>
 
-            <nav class="p-4 space-y-1.5">
-
-                <a href="safety-dashboard.html"
-                   class="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-brand-red bg-brand-red-light/80 border-l-4 border-brand-red rounded-r-lg shadow-sm">
-                    <i class="fa-solid fa-chart-line w-5 text-center"></i>
-                    Dashboard
-                </a>
-
-                <a href="verification.html"
-                   class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-                    <i class="fa-solid fa-circle-check w-5 text-center text-stone-400"></i>
-                    Verify Incidents
-                </a>
-
-                <a href="buildings.html"
-                   class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-                    <i class="fa-solid fa-building w-5 text-center text-stone-400"></i>
-                    Building & E-LIgtas Node
-                </a>
-
-                <a href="reports.html"
-                   class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-                    <i class="fa-solid fa-file-lines w-5 text-center text-stone-400"></i>
-                    Safety Reports
-                </a>
-
-            </nav>
+            <nav id="sidebar-nav" class="p-4 space-y-1.5"></nav>
         </div>
 
-        <!-- BOTTOM SIDEBAR -->
         <div class="p-4 border-t border-brand-beige-border space-y-2 bg-white/30">
+            <p class="text-xs text-brand-muted px-1">
+                Signed in as <strong id="user-name" class="text-stone-700"></strong>
+            </p>
 
-            <button data-logout
+            <button data-logout type="button"
                     class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-600 hover:bg-red-50 hover:text-brand-red rounded-lg transition">
                 <i class="fa-solid fa-right-from-bracket w-5 text-center"></i>
                 Logout
@@ -120,7 +92,6 @@
             <p class="text-[11px] text-brand-muted text-center pt-2 border-t border-brand-beige-border/50">
                 E-LIGTAS v1.0
             </p>
-
         </div>
     </aside>
 
@@ -136,125 +107,180 @@
                 </h2>
 
                 <p class="text-sm text-brand-muted">
-                    Campus security and incident monitoring
+                    Verify alerts, dispatch personnel and track Safety Office staff
                 </p>
             </div>
 
-            <div class="text-right bg-brand-beige border border-brand-beige-border rounded-lg px-4 py-2">
-                <strong id="live-time" class="block text-xl font-bold text-brand-red">
-                    --:--:--
-                </strong>
-
-                <span id="live-date" class="text-xs text-brand-muted">
-                    Loading date...
+            <div class="flex items-center gap-4">
+                <span class="hidden md:inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-beige border border-brand-beige-border text-stone-700">
+                    <i class="fa-solid fa-building-user text-brand-red"></i>
+                    <span id="role-badge">Safety Office Admin</span>
                 </span>
+
+                <div class="text-right bg-brand-beige border border-brand-beige-border rounded-lg px-4 py-2">
+                    <strong id="live-time" class="block text-xl font-bold text-brand-red">
+                        --:--:--
+                    </strong>
+
+                    <span id="live-date" class="text-xs text-brand-muted">
+                        Loading date...
+                    </span>
+                </div>
             </div>
 
         </header>
 
         <!-- INCIDENT STATISTICS -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-5">
 
             <article class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm">
                 <p class="text-sm text-brand-muted">Total Incidents</p>
-                <strong id="incident-count" class="block text-3xl font-bold text-brand-red mt-3">
-                    0
-                </strong>
+                <strong id="incident-count" class="block text-3xl font-bold text-brand-red mt-3">-</strong>
             </article>
 
             <article class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm">
                 <p class="text-sm text-brand-muted">Pending Review</p>
-                <strong id="pending-count" class="block text-3xl font-bold text-amber-600 mt-3">
-                    0
-                </strong>
+                <strong id="pending-count" class="block text-3xl font-bold text-amber-600 mt-3">-</strong>
             </article>
 
             <article class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm">
-                <p class="text-sm text-brand-muted">Verified Incidents</p>
-                <strong id="verified-count" class="block text-3xl font-bold text-emerald-600 mt-3">
-                    0
-                </strong>
+                <p class="text-sm text-brand-muted">Waiting for DRRM</p>
+                <strong id="escalated-count" class="block text-3xl font-bold text-purple-600 mt-3">-</strong>
+            </article>
+
+            <article class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm">
+                <p class="text-sm text-brand-muted">Dispatched</p>
+                <strong id="dispatched-count" class="block text-3xl font-bold text-emerald-600 mt-3">-</strong>
             </article>
 
             <article class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm">
                 <p class="text-sm text-brand-muted">False Alarms</p>
-                <strong id="false-alarm-count" class="block text-3xl font-bold text-red-600 mt-3">
-                    0
-                </strong>
+                <strong id="false-alarm-count" class="block text-3xl font-bold text-stone-500 mt-3">-</strong>
             </article>
 
         </section>
 
-       
-<!-- CAMPUS MAP -->
-<section class="bg-white border border-brand-beige-border rounded-xl p-5 shadow-sm space-y-4">
+        <!-- CAMPUS MAP -->
+        <section class="bg-white border border-brand-beige-border rounded-xl p-5 shadow-sm space-y-4">
 
-    <div class="flex items-center justify-between">
-        <div>
-            <h3 class="text-lg font-bold text-stone-800">
-                <i class="fa-solid fa-map-location-dot text-brand-red mr-2"></i>
-                Campus Safety Map
-            </h3>
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-stone-800">
+                        <i class="fa-solid fa-map-location-dot text-brand-red mr-2"></i>
+                        Campus Safety Map
+                    </h3>
 
-            <p class="text-sm text-brand-muted mt-1">
-                Registered buildings, IoT locations, and Safety Office personnel
+                    <p class="text-sm text-brand-muted mt-1">
+                        Buildings, E-LIGTAS nodes, active emergencies and Safety Office personnel
+                    </p>
+                </div>
+
+                <span class="text-xs font-bold text-brand-red bg-brand-red-light px-3 py-1.5 rounded-full">
+                    <i class="fa-solid fa-database mr-1"></i>
+                    LIVE DATA
+                </span>
+            </div>
+
+            <!-- GPS TRACKING CONTROL -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-brand-beige border border-brand-beige-border rounded-lg p-4">
+
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-brand-red shadow-sm">
+                        <i class="fa-solid fa-location-crosshairs text-lg"></i>
+                    </div>
+
+                    <div>
+                        <h4 class="text-sm font-bold text-stone-800">
+                            Live Personnel Tracking
+                        </h4>
+
+                        <p id="gps-status" class="text-xs text-brand-muted mt-1">
+                            GPS tracking is currently off.
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    id="start-gps-tracking"
+                    type="button"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-red hover:bg-brand-red-dark text-white text-sm font-semibold rounded-lg shadow-sm transition">
+                    <i class="fa-solid fa-location-dot"></i>
+                    Start GPS Tracking
+                </button>
+
+            </div>
+
+            <!-- MAP LEGEND -->
+            <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-brand-muted">
+                <span><i class="fa-solid fa-location-dot text-blue-500"></i> Building</span>
+                <span><i class="fa-solid fa-circle text-red-600"></i> E-LIGTAS node</span>
+                <span><i class="fa-solid fa-circle text-red-700"></i> Active emergency (darker = Level 2)</span>
+                <span><i class="fa-solid fa-circle text-emerald-500"></i> Safety Office personnel</span>
+            </div>
+
+            <div id="campus-map"></div>
+
+            <p id="map-message" class="text-xs text-brand-muted">
+                Loading campus locations...
             </p>
-        </div>
 
-        <span class="text-xs font-bold text-brand-red bg-brand-red-light px-3 py-1.5 rounded-full">
-            <i class="fa-solid fa-database mr-1"></i>
-            API DATA
-        </span>
-    </div>
+        </section>
 
-    <!-- GPS TRACKING CONTROL -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-brand-beige border border-brand-beige-border rounded-lg p-4">
+        <!-- RECENT INCIDENTS -->
+        <section class="bg-white border border-brand-beige-border rounded-xl p-5 shadow-sm space-y-4">
 
-        <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-brand-red shadow-sm">
-                <i class="fa-solid fa-location-crosshairs text-lg"></i>
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-stone-800">
+                        <i class="fa-solid fa-triangle-exclamation text-brand-red mr-2"></i>
+                        Latest Emergency Incidents
+                    </h3>
+
+                    <p class="text-sm text-brand-muted mt-1">
+                        The 10 most recent alerts
+                    </p>
+                </div>
+
+                <a href="verification.html"
+                   class="text-sm font-semibold text-brand-red hover:text-brand-red-dark">
+                    Go to verification
+                    <i class="fa-solid fa-arrow-right ml-1"></i>
+                </a>
             </div>
 
-            <div>
-                <h4 class="text-sm font-bold text-stone-800">
-                    Live Personnel Tracking
-                </h4>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-stone-700">
 
-                <p id="gps-status" class="text-xs text-brand-muted mt-1">
-                    GPS tracking is currently off.
-                </p>
+                    <thead class="bg-brand-beige text-xs uppercase font-bold text-stone-600 border-b border-brand-beige-border">
+                        <tr>
+                            <th class="px-6 py-3.5">Incident</th>
+                            <th class="px-6 py-3.5">Building</th>
+                            <th class="px-6 py-3.5">Status</th>
+                            <th class="px-6 py-3.5">Date Reported</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="incident-rows" class="divide-y divide-brand-beige-border">
+                        <tr>
+                            <td colspan="4" class="px-6 py-4 text-stone-500">
+                                Loading incidents...
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
             </div>
-        </div>
 
-        <button
-            id="start-gps-tracking"
-            type="button"
-            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-red hover:bg-brand-red-dark text-white text-sm font-semibold rounded-lg shadow-sm transition"
-        >
-            <i class="fa-solid fa-location-dot"></i>
-            Start GPS Tracking
-        </button>
+        </section>
 
-    </div>
-
-    <!-- MAP -->
-    <div id="campus-map"></div>
-
-    <p id="map-message" class="text-xs text-brand-muted">
-        Loading campus locations...
-    </p>
-
-</section>
-
-        <p id="page-message" role="status"
-           class="text-sm text-brand-red"></p>
+        <p id="page-message" role="status" class="text-sm text-brand-red"></p>
 
     </main>
 
     <!-- SCRIPTS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/role-dashboard.js"></script>
 
 </body>
 </html>
-
