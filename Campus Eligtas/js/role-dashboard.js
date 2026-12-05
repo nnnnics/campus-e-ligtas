@@ -1,7 +1,7 @@
-// js/role-dashboard.js  (version 2)
+// js/role-dashboard.js  (version 3)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
 // Every part of the dashboard loads on its own, so one failing request
-// can no longer blank the whole page.
+// can no longer blank the whole page. The map stays on the USTP campus.
 (() => {
   "use strict";
 
@@ -19,6 +19,17 @@
   const REFRESH_MS = 15000;      // dashboard refresh
   const STALE_MS = 120000;       // hide personnel not updated for 2 minutes
   const FINAL_STATUSES = ["resolved", "false_alarm"];
+
+  // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
+  // Edit these corners to match the real campus boundary.
+  // Tip: add ?pick=1 to the page address, then right-click a corner of the
+  // campus on the map to read its coordinates.
+  const CAMPUS_POLYGON = [
+    [8.4872, 124.6550],
+    [8.4872, 124.6580],
+    [8.4842, 124.6580],
+    [8.4842, 124.6550]
+  ];
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
 
@@ -147,8 +158,6 @@
   let map = null;
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
-  const mapCounts = { buildings: 0, nodes: 0, incidents: 0 };
-  let fitted = false;
 
   function injectStyles() {
     const style = document.createElement("style");
@@ -170,35 +179,53 @@
       return false;
     }
 
-    map = L.map(element).setView([8.485, 124.656], 16);
+    const campus = L.latLngBounds(CAMPUS_POLYGON);
+
+    map = L.map(element, {
+      minZoom: 17,
+      maxZoom: 19,
+      maxBounds: campus.pad(0.5),
+      maxBoundsViscosity: 1.0
+    });
+
+    map.fitBounds(campus, { padding: [20, 20] });
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 20,
+      maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
+
+    // Dim everything outside the campus and outline the campus
+    L.polygon(
+      [[[-85, -180], [-85, 180], [85, 180], [85, -180]], CAMPUS_POLYGON],
+      { stroke: false, fillColor: "#1c1917", fillOpacity: 0.45, interactive: false }
+    ).addTo(map);
+
+    L.polygon(CAMPUS_POLYGON, {
+      color: "#DC2626",
+      weight: 3,
+      dashArray: "6 6",
+      fill: false,
+      interactive: false
+    }).addTo(map);
+
+    // Helper for setting the exact boundary: open the page with ?pick=1
+    // and right-click the map to read the coordinates.
+    if (/[?&]pick=1/.test(window.location.search)) {
+      map.on("contextmenu", event => {
+        L.popup()
+          .setLatLng(event.latlng)
+          .setContent(event.latlng.lat.toFixed(6) + ", " + event.latlng.lng.toFixed(6))
+          .openOn(map);
+      });
+    }
 
     ["buildings", "nodes", "incidents", "responders"].forEach(name => {
       layers[name] = L.layerGroup().addTo(map);
     });
 
     return true;
-  }
-
-  // Zoom to the data once, the first time something is available
-  function fitOnce() {
-    if (fitted) return;
-
-    const points = [].concat(
-      layerPoints.buildings,
-      layerPoints.nodes,
-      layerPoints.incidents
-    );
-
-    if (points.length === 0) return;
-
-    map.fitBounds(points, { padding: [25, 25], maxZoom: 18 });
-    fitted = true;
   }
 
   function updateMapMessage() {
@@ -463,7 +490,6 @@
         failed.push("personnel locations");
       }
 
-      fitOnce();
       updateMapMessage();
 
       const allUnreachable = [buildings, nodes, incidents, responders]
