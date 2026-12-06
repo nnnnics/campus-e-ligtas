@@ -1,9 +1,10 @@
-// js/role-dashboard.js  (version 9)
+// js/role-dashboard.js  (version 11)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
 // All three dashboards build the SAME map from this one file.
-// Map: wide frame on the USTP campus. The base map has NO text, so buildings
-// outside the campus are visible but unlabeled. Buildings inside the campus
-// outline show their NAME on the map.
+// Map: wide frame on the USTP campus. The base map has NO text (when CARTO_KEY is
+// set or the Esri image loads), so buildings outside the campus are visible but
+// unlabeled. Buildings inside the campus outline show their NAME on the map.
+// If a base map cannot load, the next one is tried, so the map is never blank.
 // Active nodes are green dots. An SOS is a pulsing marker.
 (() => {
   "use strict";
@@ -20,6 +21,11 @@
 
   const REFRESH_MS = 15000;      // dashboard refresh
   const FINAL_STATUSES = ["resolved", "false_alarm"];
+
+  // ---- Base map ----
+  // Free CARTO key: gives the plain street map WITHOUT text.
+  // Left empty, the page tries a satellite image first, then OpenStreetMap.
+  const CARTO_KEY = "cb1_5lsg_1_e208060dad60d51333df2e9b";
 
   // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
   // Only buildings inside this outline get a name label.
@@ -38,7 +44,11 @@
   // Leave as null to show the area around the campus outline.
   const VIEW_BOUNDS = null;
 
-  const MAP_HEIGHT = 560;        // map frame height in pixels
+  const MAP_HEIGHT = 640;        // map frame height in pixels
+
+  // Building names are hidden while the map is zoomed out below this level.
+  // 0 = names are always shown. Try 18 to show names only after zooming in.
+  const LABELS_FROM_ZOOM = 0;
 
   // ---- Campus buildings (from the USTP CDO campus map) ----
   // Used ONLY when the database has no buildings with coordinates yet.
@@ -93,11 +103,10 @@
   // Part of the campus map picture that the buildings above are placed on
   const PICTURE = { left: 130, right: 915, top: 25, bottom: 770 };
 
-  // Label-free base map (roads and buildings, no text)
-  const TILES_BASE =
-    "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png";
-  // Normal OpenStreetMap (with names). Used only by the ?pick= tools.
+  // Normal OpenStreetMap (with names)
   const TILES_NAMES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const OSM_ATTRIBUTION =
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
   const pickMode = /[?&]pick=1/.test(window.location.search);
@@ -285,6 +294,7 @@
   let map = null;
   let viewBounds = null;
   let usingBuiltInBuildings = false;
+  let baseMapNote = "";
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
 
@@ -306,7 +316,9 @@
       ".eligtas-label{background:#fff;border:1px solid #991B1B;border-radius:4px;" +
       "color:#7F1D1D;font:600 10px Inter,sans-serif;padding:1px 5px;" +
       "box-shadow:none;white-space:nowrap}" +
-      ".eligtas-label:before{display:none}";
+      ".eligtas-label:before{display:none}" +
+      // names hidden while zoomed out (see LABELS_FROM_ZOOM)
+      ".eligtas-zoomed-out .eligtas-label{display:none}";
     document.head.appendChild(style);
   }
 
@@ -317,6 +329,101 @@
       iconSize: [14, 14],
       iconAnchor: [7, 7]
     });
+  }
+
+  // Base maps, best first. If one cannot load, the next one is used.
+  function baseMapCandidates() {
+    const osm = {
+      note: "Base map: standard OpenStreetMap (it shows names outside the campus too). " +
+        "Add a free CARTO key in role-dashboard.js for a map without text.",
+      create: () => L.tileLayer(TILES_NAMES, {
+        maxZoom: 19,
+        attribution: OSM_ATTRIBUTION
+      })
+    };
+
+    // Tools for picking positions: normal map with names
+    if (picking) {
+      osm.note = "";
+      return [osm];
+    }
+
+    const list = [];
+
+    if (CARTO_KEY) {
+      list.push({
+        note: "",
+        create: () => L.tileLayer(
+          "https://basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png?key=" +
+            encodeURIComponent(CARTO_KEY),
+          {
+            maxZoom: 19,
+            attribution: OSM_ATTRIBUTION +
+              ', &copy; <a href="https://carto.com/attributions">CARTO</a>'
+          }
+        )
+      });
+    }
+
+    list.push({
+      note: "Base map: satellite image (no text).",
+      create: () => L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          attribution:
+            "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, " +
+            "and the GIS User Community"
+        }
+      )
+    });
+
+    list.push(osm);
+    return list;
+  }
+
+  function addBaseMap() {
+    const candidates = baseMapCandidates();
+
+    function use(index) {
+      const candidate = candidates[index];
+      const layer = candidate.create().addTo(map);
+      baseMapNote = candidate.note;
+
+      let loaded = 0;
+      let errors = 0;
+      let switched = false;
+
+      // No tile arrived: remove this base map and try the next one
+      function next() {
+        if (switched || loaded > 0 || index + 1 >= candidates.length) return;
+        switched = true;
+        map.removeLayer(layer);
+        use(index + 1);
+        updateMapMessage();
+      }
+
+      layer.on("tileload", () => { loaded += 1; });
+      layer.on("tileerror", () => {
+        errors += 1;
+        if (errors >= 3) next();
+      });
+
+      setTimeout(next, 10000);
+    }
+
+    use(0);
+  }
+
+  // Hide building names while zoomed out
+  function updateLabelVisibility() {
+    if (!map) return;
+
+    map.getContainer().classList.toggle(
+      "eligtas-zoomed-out",
+      map.getZoom() < LABELS_FROM_ZOOM
+    );
   }
 
   // Frame the campus: nothing outside this view can be reached
@@ -332,6 +439,8 @@
       map.setMinZoom(map.getZoom());
       map.setMaxBounds(map.getBounds());
     }
+
+    updateLabelVisibility();
   }
 
   // Tool for setting the exact campus outline (open the page with ?pick=1)
@@ -495,15 +604,7 @@
       zoomDelta: 0.5
     });
 
-    // Base map: buildings and roads, WITHOUT text (so nothing outside the campus
-    // is labeled). The pick tools use the normal map so you can see the names.
-    L.tileLayer(picking ? TILES_NAMES : TILES_BASE, {
-      maxZoom: 19,
-      subdomains: picking ? "abc" : "abcd",
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
-        'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-    }).addTo(map);
+    addBaseMap();
 
     ["buildings", "nodes", "incidents"].forEach(name => {
       layers[name] = L.layerGroup().addTo(map);
@@ -511,6 +612,7 @@
 
     fitCampus();
 
+    map.on("zoomend", updateLabelVisibility);
     window.addEventListener("resize", fitCampus);
 
     if (pickMode) enablePickMode();
@@ -536,6 +638,8 @@
     if (usingBuiltInBuildings) {
       text += " Building positions are approximate until they are saved in the database.";
     }
+
+    if (baseMapNote) text += " " + baseMapNote;
 
     element.textContent = text;
   }
