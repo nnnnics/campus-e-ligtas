@@ -1,9 +1,10 @@
-// js/role-dashboard.js  (version 7)
+// js/role-dashboard.js  (version 9)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
-// Every part of the dashboard loads on its own, so one failing request
-// can no longer blank the whole page.
-// Map: wide frame on the USTP campus. Map text (names) is shown only inside
-// the campus outline. Active nodes are green dots. An SOS is a pulsing marker.
+// All three dashboards build the SAME map from this one file.
+// Map: wide frame on the USTP campus. The base map has NO text, so buildings
+// outside the campus are visible but unlabeled. Buildings inside the campus
+// outline show their NAME on the map.
+// Active nodes are green dots. An SOS is a pulsing marker.
 (() => {
   "use strict";
 
@@ -21,7 +22,7 @@
   const FINAL_STATUSES = ["resolved", "false_alarm"];
 
   // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
-  // Names on the map are shown ONLY inside this outline.
+  // Only buildings inside this outline get a name label.
   // These corners are estimates. To set the real ones:
   //   1. Add ?pick=1 to the page address.
   //   2. Right-click each corner of the campus, in order, along the boundary.
@@ -39,12 +40,69 @@
 
   const MAP_HEIGHT = 560;        // map frame height in pixels
 
+  // ---- Campus buildings (from the USTP CDO campus map) ----
+  // Used ONLY when the database has no buildings with coordinates yet.
+  // [id, name, x, y]  where x,y is the spot on the campus map picture (1024 px wide).
+  // The picture is converted to GPS using CAMPUS_POLYGON, so these positions are
+  // ROUGH. To fix them exactly, open the page with ?pick=buildings.
+  // (The id is only used to save exact positions. It is never shown on the map.)
+  const CAMPUS_BUILDINGS = [
+    ["1",  "Arts and Culture Building", 866, 380],
+    ["3",  "Integrated Technology Building", 815, 420],
+    ["4",  "ROTC Building", 787, 466],
+    ["5",  "Old Engineering Building", 703, 478],
+    ["9",  "ICT Building", 665, 375],
+    ["10", "Administration Building", 493, 405],
+    ["14", "Finance and Accounting Building", 550, 370],
+    ["15", "HRM Building", 634, 424],
+    ["16", "RER Memorial Hall", 518, 465],
+    ["18", "Culinary Building", 352, 448],
+    ["19", "Science Centrum Building", 617, 612],
+    ["20", "Cafeteria", 535, 595],
+    ["21", "Guard House", 465, 632],
+    ["23", "Learning Resource Center", 330, 297],
+    ["24", "Foods Trade Building", 258, 365],
+    ["25", "Food Innovation Center 1", 350, 378],
+    ["26", "Food Innovation Center 2", 395, 347],
+    ["27", "Old Medical Building", 305, 430],
+    ["28", "Old Science Building", 205, 395],
+    ["35", "Old Education Building", 230, 458],
+    ["36", "Old Student Center", 176, 322],
+    ["41", "Science Complex", 598, 640],
+    ["42", "Engineering Complex Right Wing", 565, 650],
+    ["43", "Engineering Complex Left Wing", 533, 657],
+    ["44", "Student Center & Education Complex", 349, 605],
+    ["45", "Supply Office", 890, 445],
+    ["47", "Technology Building", 247, 262],
+    ["48", "Fabrication Laboratory", 760, 400],
+    ["49", "Sports Complex", 497, 315],
+    ["50", "Faculty Learning Resource Center", 768, 424],
+    ["51", "Dormitory", 403, 165],
+    ["52", "Sump Pit", 163, 262],
+    ["53", "Residences", 640, 512],
+    ["54", "FIC Extension", 722, 508],
+    ["F",  "Toilet", 330, 618],
+    ["G",  "SPED Building", 610, 678]
+  ];
+
+  // Exact positions made with ?pick=buildings. They replace the rough ones above.
+  // Format:  "16": [8.485123, 124.656456],
+  const BUILDING_POSITIONS = {
+  };
+
+  // Part of the campus map picture that the buildings above are placed on
+  const PICTURE = { left: 130, right: 915, top: 25, bottom: 770 };
+
+  // Label-free base map (roads and buildings, no text)
   const TILES_BASE =
     "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png";
+  // Normal OpenStreetMap (with names). Used only by the ?pick= tools.
   const TILES_NAMES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
   const pickMode = /[?&]pick=1/.test(window.location.search);
+  const pickBuildings = /[?&]pick=buildings/.test(window.location.search);
+  const picking = pickMode || pickBuildings;
 
   // ------------------------------------------------------------
   // Make sure js/auth.js (login check, role lock, token renewal) is loaded
@@ -226,7 +284,7 @@
   // ------------------------------------------------------------
   let map = null;
   let viewBounds = null;
-  let namesPane = null;
+  let usingBuiltInBuildings = false;
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
 
@@ -240,23 +298,25 @@
       ".eligtas-pulse.level2{background:#7F1D1D}" +
       "@keyframes eligtasPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.7)}" +
       "100%{box-shadow:0 0 0 18px rgba(220,38,38,0)}}" +
-      // permanent building name labels
+      // building dot (red inside the campus, gray outside)
+      ".eligtas-bdot{display:block;width:10px;height:10px;border-radius:50%;" +
+      "background:#DC2626;border:2px solid #fff;box-shadow:0 0 2px rgba(0,0,0,.5)}" +
+      ".eligtas-bdot.outside{background:#94A3B8}" +
+      // permanent building name label
       ".eligtas-label{background:#fff;border:1px solid #991B1B;border-radius:4px;" +
-      "color:#7F1D1D;font:600 11px Inter,sans-serif;padding:1px 6px;box-shadow:none}" +
+      "color:#7F1D1D;font:600 10px Inter,sans-serif;padding:1px 5px;" +
+      "box-shadow:none;white-space:nowrap}" +
       ".eligtas-label:before{display:none}";
     document.head.appendChild(style);
   }
 
-  // Show the map text layer only inside the campus outline
-  function updateNamesClip() {
-    if (!map || !namesPane) return;
-
-    const points = CAMPUS_POLYGON.map(corner => {
-      const p = map.latLngToLayerPoint(corner);
-      return p.x.toFixed(1) + "px " + p.y.toFixed(1) + "px";
+  function dotIcon(outside) {
+    return L.divIcon({
+      className: "",
+      html: '<span class="eligtas-bdot' + (outside ? " outside" : "") + '"></span>',
+      iconSize: [14, 14],
+      iconAnchor: [7, 7]
     });
-
-    namesPane.style.clipPath = "polygon(" + points.join(", ") + ")";
   }
 
   // Frame the campus: nothing outside this view can be reached
@@ -268,12 +328,10 @@
     map.invalidateSize();
     map.fitBounds(viewBounds, { animate: false });
 
-    if (!pickMode) {
+    if (!picking) {
       map.setMinZoom(map.getZoom());
       map.setMaxBounds(map.getBounds());
     }
-
-    updateNamesClip();
   }
 
   // Tool for setting the exact campus outline (open the page with ?pick=1)
@@ -331,6 +389,88 @@
     });
   }
 
+  // Tool for placing every building exactly (open the page with ?pick=buildings)
+  function enablePickBuildings() {
+    const result = {};
+    const placed = {};
+    let index = 0;
+    let title = null;
+    let textArea = null;
+
+    const box = L.control({ position: "topright" });
+
+    box.onAdd = () => {
+      const div = L.DomUtil.create("div");
+      div.style.cssText =
+        "background:#fff;padding:8px;border-radius:8px;width:270px;" +
+        "font:12px Inter,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)";
+      div.innerHTML =
+        "<strong>Place the buildings</strong>" +
+        '<div class="pick-title" style="margin:6px 0;color:#991B1B;font-weight:600"></div>' +
+        '<button type="button" data-act="back" style="padding:2px 8px;border:1px solid #999;border-radius:4px">Back</button> ' +
+        '<button type="button" data-act="skip" style="padding:2px 8px;border:1px solid #999;border-radius:4px">Skip</button>' +
+        '<textarea readonly style="width:100%;height:150px;margin-top:6px;' +
+        'font:11px monospace"></textarea>' +
+        "<div>Copy this text into BUILDING_POSITIONS.</div>";
+
+      title = div.querySelector(".pick-title");
+      textArea = div.querySelector("textarea");
+
+      div.querySelector('[data-act="skip"]').addEventListener("click", () => {
+        if (index < CAMPUS_BUILDINGS.length) index += 1;
+        refresh();
+      });
+
+      div.querySelector('[data-act="back"]').addEventListener("click", () => {
+        if (index === 0) return;
+        index -= 1;
+        const id = CAMPUS_BUILDINGS[index][0];
+        delete result[id];
+        if (placed[id]) {
+          placed[id].remove();
+          delete placed[id];
+        }
+        refresh();
+      });
+
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+
+    box.addTo(map);
+
+    function refresh() {
+      const current = CAMPUS_BUILDINGS[index];
+      title.textContent = current
+        ? "Click: " + current[1]
+        : "All done. Copy the text below.";
+
+      textArea.value = Object.entries(result)
+        .map(([id, p]) => '    "' + id + '": [' + p[0] + ", " + p[1] + "]")
+        .join(",\n");
+    }
+
+    map.on("click", event => {
+      const current = CAMPUS_BUILDINGS[index];
+      if (!current) return;
+
+      const id = current[0];
+      result[id] = [event.latlng.lat.toFixed(6), event.latlng.lng.toFixed(6)];
+      placed[id] = L.marker(event.latlng, { icon: dotIcon(false) })
+        .bindTooltip(escapeHtml(current[1]), {
+          permanent: true,
+          direction: "right",
+          className: "eligtas-label"
+        })
+        .addTo(map);
+
+      index += 1;
+      refresh();
+    });
+
+    refresh();
+  }
+
   function initializeMap() {
     const element = document.getElementById("campus-map");
 
@@ -343,7 +483,7 @@
       ? L.latLngBounds(VIEW_BOUNDS)
       : L.latLngBounds(CAMPUS_POLYGON);
 
-    // A wide frame across the page
+    // A wide frame across the page (same on every dashboard)
     element.style.width = "100%";
     element.style.maxWidth = "none";
     element.style.height = MAP_HEIGHT + "px";
@@ -352,27 +492,17 @@
     map = L.map(element, {
       maxZoom: 19,
       zoomSnap: 0.25,
-      zoomDelta: 0.5,
-      zoomAnimation: false   // keeps the names layer exactly on the campus outline
+      zoomDelta: 0.5
     });
 
-    // Layer 1: buildings and roads for the whole map, without any text
-    L.tileLayer(TILES_BASE, {
+    // Base map: buildings and roads, WITHOUT text (so nothing outside the campus
+    // is labeled). The pick tools use the normal map so you can see the names.
+    L.tileLayer(picking ? TILES_NAMES : TILES_BASE, {
       maxZoom: 19,
-      subdomains: "abcd",
+      subdomains: picking ? "abc" : "abcd",
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
         'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-    }).addTo(map);
-
-    // Layer 2: OpenStreetMap with names, clipped to the campus outline
-    map.createPane("namesPane");
-    namesPane = map.getPane("namesPane");
-    namesPane.style.zIndex = 250;
-
-    L.tileLayer(TILES_NAMES, {
-      maxZoom: 19,
-      pane: "namesPane"
     }).addTo(map);
 
     ["buildings", "nodes", "incidents"].forEach(name => {
@@ -381,10 +511,10 @@
 
     fitCampus();
 
-    map.on("move zoom viewreset resize zoomend moveend", updateNamesClip);
     window.addEventListener("resize", fitCampus);
 
     if (pickMode) enablePickMode();
+    if (pickBuildings) enablePickBuildings();
 
     return true;
   }
@@ -397,33 +527,86 @@
     const nodes = layerPoints.nodes.length;
     const emergencies = layerPoints.incidents.length;
 
-    element.textContent = buildings + nodes + emergencies > 0
+    let text = buildings + nodes + emergencies > 0
       ? "Showing " + buildings + " building(s), " + nodes +
         " active node(s) and " + emergencies + " active emergency location(s)."
       : "No buildings or active nodes yet. An active node appears as a green dot, " +
         "and an SOS alert as a pulsing red marker.";
+
+    if (usingBuiltInBuildings) {
+      text += " Building positions are approximate until they are saved in the database.";
+    }
+
+    element.textContent = text;
   }
 
-  // Buildings: pin with a permanent name, only for buildings inside the campus
-  function renderBuildings(buildings) {
+  // ---- Buildings: name label, only for buildings inside the campus ----
+
+  // Rough GPS position for a spot on the campus map picture
+  function estimatePosition(x, y) {
+    const north = Math.max(...CAMPUS_POLYGON.map(c => c[0]));
+    const south = Math.min(...CAMPUS_POLYGON.map(c => c[0]));
+    const west = Math.min(...CAMPUS_POLYGON.map(c => c[1]));
+    const east = Math.max(...CAMPUS_POLYGON.map(c => c[1]));
+
+    const across = (x - PICTURE.left) / (PICTURE.right - PICTURE.left);
+    const down = (y - PICTURE.top) / (PICTURE.bottom - PICTURE.top);
+
+    return [north - down * (north - south), west + across * (east - west)];
+  }
+
+  // Buildings to draw: from the database, or the built-in campus list
+  function buildingsToDraw(dbBuildings) {
+    const fromDb = dbBuildings
+      .filter(b => validCoordinate(b.latitude, b.longitude))
+      .map(b => ({
+        name: b.name || "Building",
+        lat: Number(b.latitude),
+        lng: Number(b.longitude)
+      }));
+
+    if (fromDb.length > 0) {
+      usingBuiltInBuildings = false;
+      return fromDb;
+    }
+
+    usingBuiltInBuildings = true;
+
+    return CAMPUS_BUILDINGS.map(([id, name, x, y]) => {
+      const exact = BUILDING_POSITIONS[id];
+      const [lat, lng] = exact
+        ? [Number(exact[0]), Number(exact[1])]
+        : estimatePosition(x, y);
+
+      return { name, lat, lng };
+    });
+  }
+
+  function renderBuildings(dbBuildings) {
     layers.buildings.clearLayers();
     const points = [];
 
-    buildings.forEach(building => {
-      if (!validCoordinate(building.latitude, building.longitude)) return;
+    if (pickBuildings) {
+      layerPoints.buildings = points;
+      return;
+    }
 
-      const point = [Number(building.latitude), Number(building.longitude)];
-      const name = building.name || "Building";
+    buildingsToDraw(dbBuildings).forEach(building => {
+      const point = [building.lat, building.lng];
+      const onCampus = insideCampus(point[0], point[1]);
 
-      const marker = L.marker(point).bindPopup(
-        "<strong>" + escapeHtml(name) + "</strong><br>" +
-        "<span>Campus building</span>"
-      );
+      const marker = L.marker(point, { icon: dotIcon(!onCampus) })
+        .bindPopup(
+          "<strong>" + escapeHtml(building.name) + "</strong><br>" +
+          "<span>Campus building</span>"
+        );
 
-      if (insideCampus(point[0], point[1])) {
-        marker.bindTooltip(escapeHtml(name), {
+      // Names are shown only for buildings inside the campus
+      if (onCampus) {
+        marker.bindTooltip(escapeHtml(building.name), {
           permanent: true,
           direction: "right",
+          offset: [6, 0],
           className: "eligtas-label"
         });
       }
@@ -486,7 +669,7 @@
         iconAnchor: [11, 11]
       });
 
-      L.marker(point, { icon })
+      L.marker(point, { icon, zIndexOffset: 1000 })
         .bindPopup(
           "<strong>Emergency #" + escapeHtml(incident.id) + "</strong><br>" +
           "Level: " + escapeHtml(incident.level) +
@@ -614,6 +797,8 @@
         renderBuildings(buildings.items);
       } else {
         failed.push("buildings");
+        // Keep the campus labels visible even if the server is slow
+        if (layerPoints.buildings.length === 0) renderBuildings([]);
       }
 
       if (nodes.ok) {
