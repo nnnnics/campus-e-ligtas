@@ -433,33 +433,52 @@
       }
 
       // ---------- workflow actions ----------
-      async function runAction(incidentId, path, body, button, busyText) {
+      async function runActionSequence(incidentId, steps, button, busyText) {
         const originalHtml = button.innerHTML;
+        const completedMessages = [];
 
         button.disabled = true;
         button.textContent = busyText;
 
         try {
-          const { res, data } = await callApi(
-            "/incidents/" + incidentId + "/" + path + "/",
-            { method: "POST", body: JSON.stringify(body || {}) }
-          );
+          for (const step of steps) {
+            const { res, data } = await callApi(
+              "/incidents/" + incidentId + "/" + step.path + "/",
+              { method: "POST", body: JSON.stringify(step.body || {}) }
+            );
 
-          if (!res.ok) {
-            throw new Error(
-              (data && (data.error || data.detail)) || "The action failed."
+            if (!res.ok) {
+              const reason =
+                (data && (data.error || data.detail)) || "The action failed.";
+              const completed = completedMessages.length
+                ? completedMessages.join(" ") + " "
+                : "";
+              throw new Error(
+                completed + step.label + " failed: " + reason
+              );
+            }
+
+            completedMessages.push(
+              (data && data.message) || step.successMessage || "Action completed."
             );
           }
 
-          openPopup("Done", (data && data.message) || "Action completed.", "confirm");
+          openPopup("Done", completedMessages.join(" "), "confirm");
           await loadIncidents(true);
 
         } catch (error) {
           console.error("Action error:", error);
           openPopup("Action Failed", error.message, "reject");
+          await loadIncidents(true);
           button.disabled = false;
           button.innerHTML = originalHtml;
         }
+      }
+
+      function runAction(incidentId, path, body, button, busyText) {
+        return runActionSequence(
+          incidentId, [{ path, body }], button, busyText
+        );
       }
 
       function actionButton(label, icon, colors, onClick) {
@@ -511,9 +530,70 @@
                 btn => runAction(
                   incident.id, "reject", { remarks: remarks.value }, btn, "Rejecting..."
                 )
-              ),
-              remarks
+              )
             );
+
+            if (incident.level === 1) {
+              const unit = textInput("Response unit or personnel to deploy");
+              bar.append(
+                unit,
+                actionButton(
+                  "Verify & Dispatch", "fa-truck-medical",
+                  "bg-brand-red hover:bg-brand-red-dark",
+                  btn => {
+                    if (!unit.value.trim()) {
+                      openPopup("Response Unit Needed",
+                        "Enter the personnel or unit being dispatched.", "reject");
+                      return;
+                    }
+                    runActionSequence(
+                      incident.id,
+                      [
+                        {
+                          path: "confirm",
+                          label: "Verification",
+                          successMessage: "Emergency verified."
+                        },
+                        {
+                          path: "dispatch",
+                          body: { response_unit: unit.value.trim() },
+                          label: "Dispatch",
+                          successMessage: "Personnel dispatched."
+                        }
+                      ],
+                      btn,
+                      "Verifying & dispatching..."
+                    );
+                  }
+                )
+              );
+            } else if (incident.level === 2) {
+              bar.append(
+                actionButton(
+                  "Verify & Escalate to DRRM", "fa-arrow-up-right-from-square",
+                  "bg-purple-600 hover:bg-purple-700",
+                  btn => runActionSequence(
+                    incident.id,
+                    [
+                      {
+                        path: "confirm",
+                        label: "Verification",
+                        successMessage: "Emergency verified."
+                      },
+                      {
+                        path: "escalate",
+                        label: "Escalation",
+                        successMessage: "Sent to the DRRM team."
+                      }
+                    ],
+                    btn,
+                    "Verifying & escalating..."
+                  )
+                )
+              );
+            }
+
+            bar.append(remarks);
             return bar;
           }
 
