@@ -40,7 +40,7 @@
 <body data-required-role="university_admin" data-dashboard="university" class="min-h-screen flex antialiased">
 
     <!-- SIDEBAR (menu is built by js/auth.js) -->
-    <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50">
+    <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50 overflow-y-auto">
         <div>
             <div class="p-6 border-b border-brand-beige-border bg-white/40">
                 <h1 class="text-xl font-bold tracking-tight text-brand-red flex items-center gap-2">
@@ -128,7 +128,8 @@
 
             <!-- MAP LEGEND -->
             <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-brand-muted">
-                <span><i class="fa-solid fa-circle text-red-600"></i> Campus building (name shown)</span>
+                <span><i class="fa-solid fa-draw-polygon text-red-600"></i> USTP campus boundary</span>
+                <span><i class="fa-solid fa-circle text-red-600"></i> Verified building (name on zoom)</span>
                 <span><i class="fa-solid fa-circle text-slate-400"></i> Building outside campus</span>
                 <span><i class="fa-solid fa-circle text-emerald-500"></i> Active E-LIGTAS node</span>
                 <span><i class="fa-solid fa-circle text-red-700"></i> SOS emergency (darker = Level 2)</span>

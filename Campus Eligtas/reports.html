@@ -47,7 +47,7 @@
 <body class="min-h-screen flex antialiased">
 
   <!-- SIDEBAR -->
-  <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50">
+  <aside class="w-64 bg-brand-beige-sidebar border-r border-brand-beige-border flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-50 overflow-y-auto">
     <div>
       <div class="p-6 border-b border-brand-beige-border bg-white/40">
         <h1 class="text-xl font-bold tracking-tight text-brand-red flex items-center gap-2">
@@ -56,27 +56,12 @@
         <p class="text-xs text-brand-muted mt-1 font-medium">Emergency Response System</p>
       </div>
 
-        <a href="verification.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-circle-check w-5 text-center text-stone-400"></i> Verification Incidents
-        </a>
-        <a href="buildings.html" class="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-brand-red bg-brand-red-light/80 border-l-4 border-brand-red rounded-r-lg shadow-sm">
-          <i class="fa-solid fa-building w-5 text-center"></i> Building & E-LIgtas Node
-        </a>
-        <a href="reports.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-file-lines w-5 text-center text-stone-400"></i> Reports
-        </a>
-        <a href="users.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-users w-5 text-center text-stone-400"></i> Admins
-        </a>
-        <a href="settings.html" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-white hover:text-brand-red rounded-lg transition">
-          <i class="fa-solid fa-gear w-5 text-center text-stone-400"></i> Settings
-        </a>
-      </nav>
+      <nav id="sidebar-nav" class="p-4 space-y-1.5"></nav>
     </div>
 
     <div class="p-4 border-t border-brand-beige-border flex justify-between items-center bg-white/30">
       <span class="text-xs text-brand-muted font-medium">Command Center v1.0</span>
-      <button id="logoutBtn" class="text-xs text-stone-600 hover:text-brand-red font-semibold transition" title="Logout">
+      <button data-logout type="button" class="text-xs text-stone-600 hover:text-brand-red font-semibold transition" title="Logout">
         <i class="fa-solid fa-right-from-bracket"></i>
       </button>
     </div>
@@ -237,24 +222,6 @@
   <!-- JAVASCRIPT FUNCTIONALITY -->
   <script>
     document.addEventListener('DOMContentLoaded', () => {
-      // 1. Verify Authentication
-      const token = localStorage.getItem('accessToken');
-      if (!token) {
-        alert('Authentication required. Redirecting to login page...');
-        window.location.href = 'index.html';
-        return;
-      }
-
-      // Logout handler
-      const logoutBtn = document.getElementById('logoutBtn');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('refreshToken');
-          window.location.href = 'index.html';
-        });
-      }
-
       // Initial Incident Dataset
       let incidents = [
         { id: "EL-001", datetime: "Aug 03, 2026 • 14:15", building: "Engineering Building", type: "Medical", verifier: "Univ. Emergency Office", team: "DRRM Team Alpha", status: "Resolved", details: "Student collapsed due to heat exhaustion in Rm 302. First aid administered." },
@@ -493,6 +460,7 @@
       fetchIncidents();
     });
   </script>
+  <script src="js/auth.js"></script>
 </body>
 
 </html>

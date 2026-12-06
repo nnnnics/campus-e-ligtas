@@ -28,16 +28,49 @@
   const CARTO_KEY = "cb1_5lsg_1_e208060dad60d51333df2e9b";
 
   // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
-  // Only buildings inside this outline get a name label.
-  // These corners are estimates. To set the real ones:
-  //   1. Add ?pick=1 to the page address.
-  //   2. Right-click each corner of the campus, in order, along the boundary.
-  //   3. Copy the text from the box on the map and paste it between [ and ].
+  // OpenStreetMap campus boundary (way 427550462).
   const CAMPUS_POLYGON = [
-    [8.4880, 124.6548],
-    [8.4880, 124.6590],
-    [8.4844, 124.6590],
-    [8.4852, 124.6548]
+    [8.4870653, 124.6569581],
+    [8.4865201, 124.6570855],
+    [8.4865241, 124.6577816],
+    [8.4862761, 124.6586654],
+    [8.4858384, 124.6585742],
+    [8.4858649, 124.6580511],
+    [8.4856035, 124.6580828],
+    [8.4855306, 124.6572277],
+    [8.4845491, 124.6573162],
+    [8.4847726, 124.6564574],
+    [8.4848238, 124.6562609],
+    [8.4848357, 124.6562152],
+    [8.4848702, 124.6560827],
+    [8.4850101, 124.6555451],
+    [8.4853975, 124.6553239],
+    [8.4856783, 124.6551559],
+    [8.4866158, 124.6547534],
+    [8.4866654, 124.6547379],
+    [8.4867257, 124.6547413],
+    [8.4868850, 124.6548234],
+    [8.4869316, 124.6549398],
+    [8.4870502, 124.6552731],
+    [8.4871945, 124.6556783],
+    [8.4869597, 124.6558055],
+    [8.4868820, 124.6559750],
+    [8.4871279, 124.6562457],
+    [8.4872789, 124.6558973],
+    [8.4875388, 124.6559201],
+    [8.4875481, 124.6559027],
+    [8.4879195, 124.6560153],
+    [8.4878187, 124.6562567],
+    [8.4874380, 124.6561494],
+    [8.4873478, 124.6563707],
+    [8.4874062, 124.6564123],
+    [8.4875483, 124.6564618],
+    [8.4876701, 124.6565250],
+    [8.4875482, 124.6566317],
+    [8.4875381, 124.6566411],
+    [8.4874242, 124.6567304],
+    [8.4870985, 124.6570024],
+    [8.4870653, 124.6569581]
   ];
 
   // Optional: the part of the map that is shown, as [[south, west], [north, east]].
@@ -46,62 +79,53 @@
 
   const MAP_HEIGHT = 640;        // map frame height in pixels
 
-  // Building names are hidden while the map is zoomed out below this level.
-  // 0 = names are always shown. Try 18 to show names only after zooming in.
-  const LABELS_FROM_ZOOM = 0;
+  // Avoid overlapping building names at the campus overview scale.
+  const LABELS_FROM_ZOOM = 18.5;
 
-  // ---- Campus buildings (from the USTP CDO campus map) ----
-  // Used ONLY when the database has no buildings with coordinates yet.
-  // [id, name, x, y]  where x,y is the spot on the campus map picture (1024 px wide).
-  // The picture is converted to GPS using CAMPUS_POLYGON, so these positions are
-  // ROUGH. To fix them exactly, open the page with ?pick=buildings.
-  // (The id is only used to save exact positions. It is never shown on the map.)
+  // Used by ?pick=buildings to assign and save exact coordinates.
   const CAMPUS_BUILDINGS = [
-    ["1",  "Arts and Culture Building", 866, 380],
-    ["3",  "Integrated Technology Building", 815, 420],
-    ["4",  "ROTC Building", 787, 466],
-    ["5",  "Old Engineering Building", 703, 478],
-    ["9",  "ICT Building", 665, 375],
-    ["10", "Administration Building", 493, 405],
-    ["14", "Finance and Accounting Building", 550, 370],
-    ["15", "HRM Building", 634, 424],
-    ["16", "RER Memorial Hall", 518, 465],
-    ["18", "Culinary Building", 352, 448],
-    ["19", "Science Centrum Building", 617, 612],
-    ["20", "Cafeteria", 535, 595],
-    ["21", "Guard House", 465, 632],
-    ["23", "Learning Resource Center", 330, 297],
-    ["24", "Foods Trade Building", 258, 365],
-    ["25", "Food Innovation Center 1", 350, 378],
-    ["26", "Food Innovation Center 2", 395, 347],
-    ["27", "Old Medical Building", 305, 430],
-    ["28", "Old Science Building", 205, 395],
-    ["35", "Old Education Building", 230, 458],
-    ["36", "Old Student Center", 176, 322],
-    ["41", "Science Complex", 598, 640],
-    ["42", "Engineering Complex Right Wing", 565, 650],
-    ["43", "Engineering Complex Left Wing", 533, 657],
-    ["44", "Student Center & Education Complex", 349, 605],
-    ["45", "Supply Office", 890, 445],
-    ["47", "Technology Building", 247, 262],
-    ["48", "Fabrication Laboratory", 760, 400],
-    ["49", "Sports Complex", 497, 315],
-    ["50", "Faculty Learning Resource Center", 768, 424],
-    ["51", "Dormitory", 403, 165],
-    ["52", "Sump Pit", 163, 262],
-    ["53", "Residences", 640, 512],
-    ["54", "FIC Extension", 722, 508],
-    ["F",  "Toilet", 330, 618],
-    ["G",  "SPED Building", 610, 678]
+    ["1",  "Arts and Culture Building"],
+    ["3",  "Integrated Technology Building"],
+    ["4",  "ROTC Building"],
+    ["5",  "Old Engineering Building"],
+    ["9",  "ICT Building"],
+    ["10", "Administration Building"],
+    ["14", "Finance and Accounting Building"],
+    ["15", "HRM Building"],
+    ["16", "RER Memorial Hall"],
+    ["18", "Culinary Building"],
+    ["19", "Science Centrum Building"],
+    ["20", "Cafeteria"],
+    ["21", "Guard House"],
+    ["23", "Learning Resource Center"],
+    ["24", "Foods Trade Building"],
+    ["25", "Food Innovation Center 1"],
+    ["26", "Food Innovation Center 2"],
+    ["27", "Old Medical Building"],
+    ["28", "Old Science Building"],
+    ["35", "Old Education Building"],
+    ["36", "Old Student Center"],
+    ["41", "Science Complex"],
+    ["42", "Engineering Complex Right Wing"],
+    ["43", "Engineering Complex Left Wing"],
+    ["44", "Student Center & Education Complex"],
+    ["45", "Supply Office"],
+    ["47", "Technology Building"],
+    ["48", "Fabrication Laboratory"],
+    ["49", "Sports Complex"],
+    ["50", "Faculty Learning Resource Center"],
+    ["51", "Dormitory"],
+    ["52", "Sump Pit"],
+    ["53", "Residences"],
+    ["54", "FIC Extension"],
+    ["F",  "Toilet"],
+    ["G",  "SPED Building"]
   ];
 
-  // Exact positions made with ?pick=buildings. They replace the rough ones above.
+  // Verified positions made with ?pick=buildings.
   // Format:  "16": [8.485123, 124.656456],
   const BUILDING_POSITIONS = {
   };
-
-  // Part of the campus map picture that the buildings above are placed on
-  const PICTURE = { left: 130, right: 915, top: 25, bottom: 770 };
 
   // Normal OpenStreetMap (with names)
   const TILES_NAMES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -293,7 +317,6 @@
   // ------------------------------------------------------------
   let map = null;
   let viewBounds = null;
-  let usingBuiltInBuildings = false;
   let baseMapNote = "";
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
@@ -426,20 +449,12 @@
     );
   }
 
-  // Frame the campus: nothing outside this view can be reached
+  // Frame the campus on startup while keeping the map free to pan and zoom.
   function fitCampus() {
     if (!map) return;
 
-    map.setMaxBounds(null);
-    map.setMinZoom(0);
     map.invalidateSize();
-    map.fitBounds(viewBounds, { animate: false });
-
-    if (!picking) {
-      map.setMinZoom(map.getZoom());
-      map.setMaxBounds(map.getBounds());
-    }
-
+    map.fitBounds(viewBounds, { padding: [24, 24], animate: false });
     updateLabelVisibility();
   }
 
@@ -606,6 +621,14 @@
 
     addBaseMap();
 
+    L.polygon(CAMPUS_POLYGON, {
+      color: "#DC2626",
+      weight: 2,
+      fillColor: "#DC2626",
+      fillOpacity: 0.05,
+      interactive: false
+    }).addTo(map);
+
     ["buildings", "nodes", "incidents"].forEach(name => {
       layers[name] = L.layerGroup().addTo(map);
     });
@@ -613,7 +636,10 @@
     fitCampus();
 
     map.on("zoomend", updateLabelVisibility);
-    window.addEventListener("resize", fitCampus);
+    window.addEventListener("resize", () => map.invalidateSize());
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) map.invalidateSize();
+    });
 
     if (pickMode) enablePickMode();
     if (pickBuildings) enablePickBuildings();
@@ -632,11 +658,11 @@
     let text = buildings + nodes + emergencies > 0
       ? "Showing " + buildings + " building(s), " + nodes +
         " active node(s) and " + emergencies + " active emergency location(s)."
-      : "No buildings or active nodes yet. An active node appears as a green dot, " +
-        "and an SOS alert as a pulsing red marker.";
+      : "No mapped buildings or active safety events yet. An active node is a green dot, " +
+        "and an SOS alert pulses red.";
 
-    if (usingBuiltInBuildings) {
-      text += " Building positions are approximate until they are saved in the database.";
+    if (buildings === 0) {
+      text += " Building markers require latitude and longitude coordinates saved in the database.";
     }
 
     if (baseMapNote) text += " " + baseMapNote;
@@ -646,20 +672,7 @@
 
   // ---- Buildings: name label, only for buildings inside the campus ----
 
-  // Rough GPS position for a spot on the campus map picture
-  function estimatePosition(x, y) {
-    const north = Math.max(...CAMPUS_POLYGON.map(c => c[0]));
-    const south = Math.min(...CAMPUS_POLYGON.map(c => c[0]));
-    const west = Math.min(...CAMPUS_POLYGON.map(c => c[1]));
-    const east = Math.max(...CAMPUS_POLYGON.map(c => c[1]));
-
-    const across = (x - PICTURE.left) / (PICTURE.right - PICTURE.left);
-    const down = (y - PICTURE.top) / (PICTURE.bottom - PICTURE.top);
-
-    return [north - down * (north - south), west + across * (east - west)];
-  }
-
-  // Buildings to draw: from the database, or the built-in campus list
+  // Draw only database locations or positions explicitly verified with the picker.
   function buildingsToDraw(dbBuildings) {
     const fromDb = dbBuildings
       .filter(b => validCoordinate(b.latitude, b.longitude))
@@ -670,19 +683,14 @@
       }));
 
     if (fromDb.length > 0) {
-      usingBuiltInBuildings = false;
       return fromDb;
     }
 
-    usingBuiltInBuildings = true;
-
-    return CAMPUS_BUILDINGS.map(([id, name, x, y]) => {
+    return CAMPUS_BUILDINGS.flatMap(([id, name]) => {
       const exact = BUILDING_POSITIONS[id];
-      const [lat, lng] = exact
-        ? [Number(exact[0]), Number(exact[1])]
-        : estimatePosition(x, y);
+      if (!exact || !validCoordinate(exact[0], exact[1])) return [];
 
-      return { name, lat, lng };
+      return [{ name, lat: Number(exact[0]), lng: Number(exact[1]) }];
     });
   }
 
