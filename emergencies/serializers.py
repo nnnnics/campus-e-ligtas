@@ -1,5 +1,8 @@
+import math
 import secrets
+from datetime import timedelta
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
@@ -11,7 +14,47 @@ from .models import (
     ResponderLocation,
 )
 
+# A node that has not reported for this long is shown as offline
+NODE_TIMEOUT_SECONDS = 120
 
+
+# ---------------------------------------------------------------
+# Which building is the SOS in?
+# ---------------------------------------------------------------
+def distance_m(lat1, lon1, lat2, lon2):
+    """Distance in meters between two GPS points."""
+    radius = 6371000
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    d_phi = p2 - p1
+    d_lambda = math.radians(lon2 - lon1)
+
+    a = (
+        math.sin(d_phi / 2) ** 2
+        + math.cos(p1) * math.cos(p2) * math.sin(d_lambda / 2) ** 2
+    )
+    return 2 * radius * math.asin(math.sqrt(a))
+
+
+def find_building(latitude, longitude):
+    """The nearest building whose radius contains the point, or None."""
+    if latitude is None or longitude is None:
+        return None
+
+    lat, lng = float(latitude), float(longitude)
+    best, best_distance = None, None
+
+    for building in Building.objects.all():
+        d = distance_m(lat, lng, float(building.latitude), float(building.longitude))
+
+        if d <= building.radius_m and (best is None or d < best_distance):
+            best, best_distance = building, d
+
+    return best
+
+
+# ---------------------------------------------------------------
+# Serializers
+# ---------------------------------------------------------------
 class BuildingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Building
@@ -19,11 +62,19 @@ class BuildingSerializer(serializers.ModelSerializer):
 
 
 class NodeSerializer(serializers.ModelSerializer):
-    building_name = serializers.ReadOnlyField(source="building.name")
-
     class Meta:
         model = Node
         exclude = ["device_key"]  # never expose the device secret
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+
+        # No report for 2 minutes means the device is not connected
+        limit = timezone.now() - timedelta(seconds=NODE_TIMEOUT_SECONDS)
+        if instance.connection == "online" and instance.last_update < limit:
+            data["connection"] = "offline"
+
+        return data
 
 
 class IncidentLogSerializer(serializers.ModelSerializer):
@@ -38,10 +89,17 @@ class IncidentLogSerializer(serializers.ModelSerializer):
 
 
 class IncidentSerializer(serializers.ModelSerializer):
-    building_name = serializers.ReadOnlyField(source="building.name")
+    building_name = serializers.SerializerMethodField()
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     level_label = serializers.CharField(source="get_level_display", read_only=True)
+
+    # Pulled up from the node (the "node" field already holds the node ID)
     student_name = serializers.SerializerMethodField()
+    student_number = serializers.SerializerMethodField()
+    year_section = serializers.SerializerMethodField()
+    guardian_name = serializers.SerializerMethodField()
+    guardian_number = serializers.SerializerMethodField()
+
     verified_by_name = serializers.SerializerMethodField()
     drrm_confirmed_by_name = serializers.SerializerMethodField()
     dispatched_by_name = serializers.SerializerMethodField()
@@ -67,8 +125,27 @@ class IncidentSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    def get_building_name(self, obj):
+        return obj.building.name if obj.building else None
+
     def get_student_name(self, obj):
         return obj.node.student_name if obj.node else None
+
+    def get_student_number(self, obj):
+        return obj.node.student_number if obj.node else None
+
+    def get_year_section(self, obj):
+        if not obj.node:
+            return None
+        return " ".join(
+            part for part in (obj.node.year_level, obj.node.section) if part
+        ) or None
+
+    def get_guardian_name(self, obj):
+        return obj.node.guardian_name if obj.node else None
+
+    def get_guardian_number(self, obj):
+        return obj.node.guardian_number if obj.node else None
 
     def get_verified_by_name(self, obj):
         return obj.verified_by.username if obj.verified_by else None
@@ -98,7 +175,7 @@ class DeviceAlertSerializer(serializers.Serializer):
         error = serializers.ValidationError("Invalid node or device key.")
 
         try:
-            node = Node.objects.select_related("building").get(pk=attrs["node_id"])
+            node = Node.objects.get(pk=attrs["node_id"])
         except Node.DoesNotExist:
             raise error
 
@@ -119,13 +196,13 @@ class DeviceAlertSerializer(serializers.Serializer):
         latitude = validated_data.get("latitude")
         longitude = validated_data.get("longitude")
 
-        # If the GPS had no fix, fall back to the node's registered location
+        # If the GPS had no fix, use the device's last known location
         if latitude is None or longitude is None:
             latitude, longitude = node.latitude, node.longitude
 
         incident = Incident.objects.create(
             node=node,
-            building=node.building,
+            building=find_building(latitude, longitude),
             trigger_type=validated_data["trigger_type"],
             level=validated_data["level"],
             latitude=latitude,
@@ -139,6 +216,8 @@ class DeviceAlertSerializer(serializers.Serializer):
         )
 
         node.connection = "online"
+        if latitude is not None and longitude is not None:
+            node.latitude, node.longitude = latitude, longitude
         node.save()
 
         return incident

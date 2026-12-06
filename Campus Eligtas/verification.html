@@ -72,6 +72,10 @@
     </div>
 
     <div class="p-4 border-t border-brand-beige-border space-y-2 bg-white/30">
+      <p class="text-xs text-brand-muted px-1">
+        Signed in as <strong id="user-name" class="text-stone-700"></strong>
+      </p>
+
       <button data-logout type="button"
         class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-600 hover:bg-red-50 hover:text-brand-red rounded-lg transition">
         <i class="fa-solid fa-right-from-bracket w-5 text-center"></i>
@@ -145,7 +149,8 @@
           <thead class="bg-brand-beige text-xs uppercase font-bold text-stone-600 border-b border-brand-beige-border">
             <tr>
               <th class="px-5 py-3.5">Incident</th>
-              <th class="px-5 py-3.5">Building</th>
+              <th class="px-5 py-3.5">Node ID</th>
+              <th class="px-5 py-3.5">Location</th>
               <th class="px-5 py-3.5">Emergency Type</th>
               <th class="px-5 py-3.5">Level</th>
               <th class="px-5 py-3.5">Decision</th>
@@ -156,7 +161,7 @@
 
           <tbody id="historyList" class="divide-y divide-brand-beige-border">
             <tr>
-              <td colspan="7" class="px-5 py-4 text-stone-500">
+              <td colspan="8" class="px-5 py-4 text-stone-500">
                 Loading verification history...
               </td>
             </tr>
@@ -203,7 +208,7 @@
     (() => {
       "use strict";
 
-      // auth.js sends the browser to the login page when the user is not allowed here
+      // auth.js sends the browser away when the user is not allowed on this page
       if (!window.Eligtas) return;
 
       const API_URL = "https://campus-eligtas-api.onrender.com/api";
@@ -273,6 +278,28 @@
         }).format(date);
       }
 
+      function hasCoords(incident) {
+        return (
+          incident.latitude !== null && incident.longitude !== null &&
+          incident.latitude !== undefined && incident.longitude !== undefined &&
+          Number.isFinite(Number(incident.latitude)) &&
+          Number.isFinite(Number(incident.longitude))
+        );
+      }
+
+      function coordsText(latitude, longitude) {
+        return Number(latitude).toFixed(5) + ", " + Number(longitude).toFixed(5);
+      }
+
+      // "Library (8.48571, 124.65652)" or "Outside registered buildings (...)"
+      function locationText(incident) {
+        const place = incident.building_name || "Outside registered buildings";
+
+        return hasCoords(incident)
+          ? place + " (" + coordsText(incident.latitude, incident.longitude) + ")"
+          : (incident.building_name || "Location unavailable");
+      }
+
       async function callApi(path, options) {
         const res = await window.Eligtas.authFetch(API_URL + path, options);
         let data = null;
@@ -286,7 +313,7 @@
         return { res, data };
       }
 
-      // ---------- popup and toast ----------
+      // ---------- popup and live alert ----------
       function openPopup(title, message, type) {
         const card = document.getElementById("popupCard");
         const iconWrap = document.getElementById("popupIconWrap");
@@ -322,14 +349,38 @@
         modal.classList.remove("flex");
       }
 
-      function toast(message) {
-        const node = el(
+      // Live alert: what happened, the level, the node ID and the location
+      function showAlert(emergency) {
+        const box = el(
           "div",
-          "fixed top-4 right-4 z-[120] max-w-sm bg-brand-red text-white text-sm font-semibold px-4 py-3 rounded-lg shadow-lg",
-          message
+          "fixed top-4 right-4 z-[120] w-[340px] cursor-pointer bg-white border-l-[6px] border-brand-red rounded-xl shadow-2xl px-4 py-3 text-sm text-stone-800"
         );
-        document.body.appendChild(node);
-        setTimeout(() => node.remove(), 6000);
+
+        box.appendChild(
+          el("div", "font-bold text-brand-red-dark mb-1.5",
+            emergency.message || "Emergency update")
+        );
+
+        const place = emergency.building || "Outside registered buildings";
+        const location =
+          emergency.latitude !== null && emergency.latitude !== undefined &&
+          emergency.longitude !== null && emergency.longitude !== undefined
+            ? place + " (" + coordsText(emergency.latitude, emergency.longitude) + ")"
+            : place;
+
+        [
+          ["Level", emergency.level ? "Level " + emergency.level : "-"],
+          ["Node ID", emergency.node_id || "-"],
+          ["Location", location]
+        ].forEach(([label, value]) => {
+          const row = el("div");
+          row.append(el("strong", "", label + ": "), document.createTextNode(value));
+          box.appendChild(row);
+        });
+
+        box.addEventListener("click", () => box.remove());
+        document.body.appendChild(box);
+        setTimeout(() => box.remove(), 12000);
       }
 
       // ---------- loading ----------
@@ -546,6 +597,61 @@
       }
 
       // ---------- rendering ----------
+      function addField(container, label, valueNode) {
+        const item = el("div");
+        item.appendChild(el("span", "text-brand-muted font-medium", label + ": "));
+
+        if (typeof valueNode === "string") {
+          item.appendChild(el("span", "font-semibold text-stone-800", valueNode));
+        } else {
+          item.appendChild(valueNode);
+        }
+
+        container.appendChild(item);
+      }
+
+      // Student and guardian details, pulled up from the node ID
+      function buildStudentBlock(incident) {
+        const block = el(
+          "div",
+          "rounded-lg bg-brand-beige/60 border border-brand-beige-border px-4 py-3 text-sm space-y-2"
+        );
+
+        block.appendChild(
+          el("div", "text-xs font-bold uppercase tracking-wider text-stone-500",
+            "Registered to node " + (incident.node || "-"))
+        );
+
+        if (!incident.student_name) {
+          block.appendChild(
+            el("p", "text-stone-500", "No student is registered for this node.")
+          );
+          return block;
+        }
+
+        const grid = el("div", "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2");
+
+        addField(
+          grid, "Student",
+          incident.student_name +
+            (incident.student_number ? " (" + incident.student_number + ")" : "")
+        );
+        addField(grid, "Year & Section", incident.year_section || "Not recorded");
+        addField(grid, "Guardian", incident.guardian_name || "Not recorded");
+
+        if (incident.guardian_number) {
+          const call = el("a", "font-semibold text-brand-red hover:underline",
+            incident.guardian_number);
+          call.href = "tel:" + incident.guardian_number.replace(/[^\d+]/g, "");
+          addField(grid, "Guardian number", call);
+        } else {
+          addField(grid, "Guardian number", "Not recorded");
+        }
+
+        block.appendChild(grid);
+        return block;
+      }
+
       function buildCard(incident) {
         const card = el(
           "div",
@@ -567,60 +673,45 @@
         );
         top.appendChild(badges);
 
-        const fields = [
-          ["Building", incident.building_name || "Unknown building"],
-          ["Emergency Type", incident.trigger_type || "Not specified"],
-          ["Student", incident.student_name || "Not assigned"],
-          ["Date & Time", formatDate(incident.created_at)]
-        ];
-
-        if (incident.verified_by_name) {
-          fields.push(["Verified by", incident.verified_by_name]);
-        }
-        if (incident.drrm_confirmed_by_name) {
-          fields.push(["DRRM confirmed by", incident.drrm_confirmed_by_name]);
-        }
-        if (incident.response_unit) {
-          fields.push([
-            "Dispatched",
-            incident.response_unit +
-              (incident.dispatched_by_name ? " (by " + incident.dispatched_by_name + ")" : "")
-          ]);
-        }
-
         const details = el("div", "grid grid-cols-1 md:grid-cols-2 gap-3 text-sm");
 
-        fields.forEach(([label, value]) => {
-          const item = el("div");
-          item.append(
-            el("span", "text-brand-muted font-medium", label + ": "),
-            el("span", "font-semibold text-stone-800", value)
-          );
-          details.appendChild(item);
-        });
+        addField(details, "Node ID", incident.node || "Unknown");
+        addField(details, "Emergency Type", incident.trigger_type || "Not specified");
+        addField(details, "Date & Time", formatDate(incident.created_at));
 
-        // Location link
-        const lat = Number(incident.latitude);
-        const lng = Number(incident.longitude);
+        // Location, with a map link when the device sent coordinates
+        if (hasCoords(incident)) {
+          const lat = Number(incident.latitude);
+          const lng = Number(incident.longitude);
 
-        if (
-          incident.latitude !== null && incident.longitude !== null &&
-          Number.isFinite(lat) && Number.isFinite(lng)
-        ) {
-          const item = el("div");
           const link = el("a", "font-semibold text-brand-red hover:underline",
-            lat.toFixed(5) + ", " + lng.toFixed(5) + " (open map)");
+            locationText(incident) + " - open map");
           link.href =
             "https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lng +
             "#map=19/" + lat + "/" + lng;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
 
-          item.append(el("span", "text-brand-muted font-medium", "Location: "), link);
-          details.appendChild(item);
+          addField(details, "Location", link);
+        } else {
+          addField(details, "Location", locationText(incident));
         }
 
-        card.append(top, details);
+        if (incident.verified_by_name) {
+          addField(details, "Verified by", incident.verified_by_name);
+        }
+        if (incident.drrm_confirmed_by_name) {
+          addField(details, "DRRM confirmed by", incident.drrm_confirmed_by_name);
+        }
+        if (incident.response_unit) {
+          addField(
+            details, "Dispatched",
+            incident.response_unit +
+              (incident.dispatched_by_name ? " (by " + incident.dispatched_by_name + ")" : "")
+          );
+        }
+
+        card.append(top, details, buildStudentBlock(incident));
 
         // Recent activity
         const logs = Array.isArray(incident.logs) ? incident.logs.slice(-5) : [];
@@ -672,7 +763,7 @@
         if (history.length === 0) {
           const row = el("tr");
           const cell = el("td", "px-5 py-4 text-stone-500", "No verification history yet.");
-          cell.colSpan = 7;
+          cell.colSpan = 8;
           row.appendChild(cell);
           historyEl.appendChild(row);
           return;
@@ -683,7 +774,8 @@
 
           const values = [
             "#" + incident.id,
-            incident.building_name || "Unknown building",
+            incident.node || "-",
+            locationText(incident),
             incident.trigger_type || "Not specified",
             "Level " + incident.level,
             incident.status === "resolved" ? "Resolved" : "False alarm",
@@ -706,13 +798,20 @@
         liveBadge.textContent = connected ? "Live" : "Auto-refresh (15s)";
       }
 
-      function connectLive() {
+      async function connectLive() {
+        let token;
+
+        try {
+          token = await window.Eligtas.ensureToken();
+        } catch (e) {
+          setLive(false);
+          return;
+        }
+
         let socket;
 
         try {
-          socket = new WebSocket(
-            WS_URL + "?token=" + encodeURIComponent(window.Eligtas.token)
-          );
+          socket = new WebSocket(WS_URL + "?token=" + encodeURIComponent(token));
         } catch (e) {
           setLive(false);
           return;
@@ -728,7 +827,7 @@
             const message = JSON.parse(event.data);
 
             if (message.type === "emergency_notification") {
-              toast(message.emergency.message || "New emergency update.");
+              showAlert(message.emergency || {});
               loadIncidents(true);
             }
           } catch (e) {
@@ -739,10 +838,13 @@
         socket.onclose = event => {
           setLive(false);
 
-          // 4401 / 4403 mean this account may not connect: stop retrying
-          if (event.code === 4401 || event.code === 4403) return;
+          // 4403 means this account may not connect: stop retrying
+          if (event.code === 4403) return;
 
           retries += 1;
+
+          if (event.code === 4401 && retries > 3) return;
+
           setTimeout(connectLive, Math.min(30000, 2000 * retries));
         };
       }

@@ -82,9 +82,12 @@ def get_settings():
 def emergency_data(incident, message):
     return {
         "id": incident.id,
-        "building": incident.building.name,
+        "node_id": incident.node_id,
+        "building": incident.building.name if incident.building else None,
         "trigger_type": incident.trigger_type,
         "level": incident.level,
+        "latitude": float(incident.latitude) if incident.latitude is not None else None,
+        "longitude": float(incident.longitude) if incident.longitude is not None else None,
         "status": incident.status,
         "message": message,
         "created_at": incident.created_at.isoformat(),
@@ -146,7 +149,7 @@ class BuildingViewSet(StaffReadAdminWrite, viewsets.ModelViewSet):
 
 
 class NodeViewSet(StaffReadAdminWrite, viewsets.ModelViewSet):
-    queryset = Node.objects.select_related("building").all()
+    queryset = Node.objects.all()
     serializer_class = NodeSerializer
 
     # The ESP32 needs this key. Only USTP Admin can see it.
@@ -434,12 +437,7 @@ class DeviceAlertView(APIView):
         incident = serializer.save()
 
         if get_settings().send_to_emergency_office:
-            notify(
-                SAFETY,
-                incident,
-                f"New Level {incident.level} {incident.trigger_type} "
-                f"alert at {incident.building.name}.",
-            )
+            notify(SAFETY, incident, f"New Level {incident.level} SOS alert.")
 
         return Response(
             {"id": incident.id, "status": incident.status},
@@ -448,7 +446,8 @@ class DeviceAlertView(APIView):
 
 
 class DeviceStatusView(APIView):
-    """The device asks what is happening with its alert (for the LED)."""
+    """The device asks what is happening with its alert (for the LED).
+    It can also send its GPS location, which keeps its green dot current."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -463,11 +462,20 @@ class DeviceStatusView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        # Heartbeat: shows the node as online on the dashboards
-        Node.objects.filter(pk=node.pk).update(
-            connection="online",
-            last_update=timezone.now(),
-        )
+        # Heartbeat: shows the node as online, and records where the device is
+        updates = {"connection": "online", "last_update": timezone.now()}
+
+        try:
+            latitude = round(float(request.data.get("latitude")), 6)
+            longitude = round(float(request.data.get("longitude")), 6)
+
+            if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+                updates["latitude"] = latitude
+                updates["longitude"] = longitude
+        except (TypeError, ValueError):
+            pass
+
+        Node.objects.filter(pk=node.pk).update(**updates)
 
         incident = (
             Incident.objects
@@ -522,7 +530,7 @@ class SystemSettingViewSet(viewsets.ViewSet):
 
 
 # ---------------------------------------------------------------
-# SAFETY OFFICE GPS TRACKING
+# SAFETY OFFICE GPS TRACKING  (no longer used; removed in the cleanup step)
 # ---------------------------------------------------------------
 class ResponderLocationView(APIView):
 

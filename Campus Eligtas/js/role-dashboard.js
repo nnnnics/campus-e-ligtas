@@ -1,7 +1,9 @@
-// js/role-dashboard.js  (version 4)
+// js/role-dashboard.js  (version 7)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
 // Every part of the dashboard loads on its own, so one failing request
-// can no longer blank the whole page. The map shows only the USTP campus.
+// can no longer blank the whole page.
+// Map: wide frame on the USTP campus. Map text (names) is shown only inside
+// the campus outline. Active nodes are green dots. An SOS is a pulsing marker.
 (() => {
   "use strict";
 
@@ -10,32 +12,39 @@
   const API = {
     buildings: API_BASE + "/api/buildings/",
     nodes: API_BASE + "/api/nodes/",
-    incidents: API_BASE + "/api/incidents/",
-    responders: API_BASE + "/api/responder-location/"
+    incidents: API_BASE + "/api/incidents/"
   };
 
   const WS_URL = "wss://campus-eligtas-api.onrender.com/ws/emergency/";
 
   const REFRESH_MS = 15000;      // dashboard refresh
-  const STALE_MS = 120000;       // hide personnel not updated for 2 minutes
   const FINAL_STATUSES = ["resolved", "false_alarm"];
 
-  // ---- USTP Cagayan de Oro campus area [latitude, longitude] ----
-  // The map shows exactly this area and nothing outside it.
-  // Edit these corners to match the real campus.
-  // Tip: add ?pick=1 to the page address, then right-click a corner of the
-  // campus on the map to read its coordinates.
+  // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
+  // Names on the map are shown ONLY inside this outline.
+  // These corners are estimates. To set the real ones:
+  //   1. Add ?pick=1 to the page address.
+  //   2. Right-click each corner of the campus, in order, along the boundary.
+  //   3. Copy the text from the box on the map and paste it between [ and ].
   const CAMPUS_POLYGON = [
-    [8.4872, 124.6550],
-    [8.4872, 124.6580],
-    [8.4842, 124.6580],
-    [8.4842, 124.6550]
+    [8.4880, 124.6548],
+    [8.4880, 124.6590],
+    [8.4844, 124.6590],
+    [8.4852, 124.6548]
   ];
 
-  // Widest the map is allowed to be on screen (pixels)
-  const MAP_MAX_WIDTH = 680;
+  // Optional: the part of the map that is shown, as [[south, west], [north, east]].
+  // Leave as null to show the area around the campus outline.
+  const VIEW_BOUNDS = null;
+
+  const MAP_HEIGHT = 560;        // map frame height in pixels
+
+  const TILES_BASE =
+    "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png";
+  const TILES_NAMES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
+  const pickMode = /[?&]pick=1/.test(window.location.search);
 
   // ------------------------------------------------------------
   // Make sure js/auth.js (login check, role lock, token renewal) is loaded
@@ -116,15 +125,71 @@
     );
   }
 
-  function toast(message) {
-    const node = document.createElement("div");
-    node.textContent = message;
-    node.style.cssText =
-      "position:fixed;top:16px;right:16px;z-index:9999;max-width:360px;" +
-      "background:#DC2626;color:#fff;font:600 14px Inter,sans-serif;" +
-      "padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2)";
-    document.body.appendChild(node);
-    setTimeout(() => node.remove(), 6000);
+  // Is a point inside the campus outline?
+  function insideCampus(lat, lng) {
+    let inside = false;
+    const n = CAMPUS_POLYGON.length;
+
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const yi = CAMPUS_POLYGON[i][0];
+      const xi = CAMPUS_POLYGON[i][1];
+      const yj = CAMPUS_POLYGON[j][0];
+      const xj = CAMPUS_POLYGON[j][1];
+
+      const crosses =
+        (yi > lat) !== (yj > lat) &&
+        lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+
+      if (crosses) inside = !inside;
+    }
+
+    return inside;
+  }
+
+  // "Engineering Building (8.48571, 124.65652)"
+  function describeLocation(place, latitude, longitude) {
+    const name = place || "Outside registered buildings";
+
+    if (!validCoordinate(latitude, longitude)) return name;
+
+    return name + " (" + Number(latitude).toFixed(5) + ", " +
+      Number(longitude).toFixed(5) + ")";
+  }
+
+  // Popup for live notifications: what happened, level, node ID and location
+  function showAlert(emergency) {
+    const box = document.createElement("div");
+    box.style.cssText =
+      "position:fixed;top:16px;right:16px;z-index:9999;width:340px;cursor:pointer;" +
+      "background:#fff;border-left:6px solid #DC2626;border-radius:10px;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.25);padding:14px 16px;" +
+      "font:14px Inter,sans-serif;color:#292524";
+
+    const title = document.createElement("div");
+    title.style.cssText = "font-weight:700;color:#991B1B;margin-bottom:6px";
+    title.textContent = emergency.message || "Emergency update";
+    box.appendChild(title);
+
+    const rows = [
+      ["Level", emergency.level ? "Level " + emergency.level : "-"],
+      ["Node ID", emergency.node_id || "-"],
+      [
+        "Location",
+        describeLocation(emergency.building, emergency.latitude, emergency.longitude)
+      ]
+    ];
+
+    rows.forEach(([label, value]) => {
+      const row = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = label + ": ";
+      row.append(strong, document.createTextNode(value));
+      box.appendChild(row);
+    });
+
+    box.addEventListener("click", () => box.remove());
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 12000);
   }
 
   // ------------------------------------------------------------
@@ -160,7 +225,8 @@
   // Map
   // ------------------------------------------------------------
   let map = null;
-  let campusBounds = null;
+  let viewBounds = null;
+  let namesPane = null;
   const layers = {};
   const layerPoints = { buildings: [], nodes: [], incidents: [] };
 
@@ -181,14 +247,88 @@
     document.head.appendChild(style);
   }
 
-  // Frame the campus exactly: no zooming out, no moving away from it
+  // Show the map text layer only inside the campus outline
+  function updateNamesClip() {
+    if (!map || !namesPane) return;
+
+    const points = CAMPUS_POLYGON.map(corner => {
+      const p = map.latLngToLayerPoint(corner);
+      return p.x.toFixed(1) + "px " + p.y.toFixed(1) + "px";
+    });
+
+    namesPane.style.clipPath = "polygon(" + points.join(", ") + ")";
+  }
+
+  // Frame the campus: nothing outside this view can be reached
   function fitCampus() {
     if (!map) return;
 
+    map.setMaxBounds(null);
     map.setMinZoom(0);
     map.invalidateSize();
-    map.fitBounds(campusBounds, { animate: false });
-    map.setMinZoom(map.getZoom());
+    map.fitBounds(viewBounds, { animate: false });
+
+    if (!pickMode) {
+      map.setMinZoom(map.getZoom());
+      map.setMaxBounds(map.getBounds());
+    }
+
+    updateNamesClip();
+  }
+
+  // Tool for setting the exact campus outline (open the page with ?pick=1)
+  function enablePickMode() {
+    const picked = [];
+    const preview = L.polygon([], {
+      color: "#2563EB",
+      weight: 2,
+      fillOpacity: 0.08,
+      interactive: false
+    }).addTo(map);
+
+    let textArea = null;
+
+    const box = L.control({ position: "topright" });
+
+    box.onAdd = () => {
+      const div = L.DomUtil.create("div");
+      div.style.cssText =
+        "background:#fff;padding:8px;border-radius:8px;width:250px;" +
+        "font:12px Inter,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)";
+      div.innerHTML =
+        "<strong>Campus corners</strong><br>" +
+        "Right-click each corner in order, along the boundary. " +
+        "Then copy this text into CAMPUS_POLYGON." +
+        '<textarea readonly style="width:100%;height:110px;margin-top:6px;' +
+        'font:11px monospace"></textarea>' +
+        '<button type="button" style="margin-top:4px;padding:2px 8px;' +
+        'border:1px solid #999;border-radius:4px">Clear</button>';
+
+      textArea = div.querySelector("textarea");
+
+      div.querySelector("button").addEventListener("click", () => {
+        picked.length = 0;
+        textArea.value = "";
+        preview.setLatLngs([]);
+      });
+
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+
+    box.addTo(map);
+
+    map.on("contextmenu", event => {
+      const lat = event.latlng.lat.toFixed(6);
+      const lng = event.latlng.lng.toFixed(6);
+
+      picked.push("    [" + lat + ", " + lng + "]");
+      textArea.value = picked.join(",\n");
+      preview.setLatLngs(picked.map(line => {
+        const nums = line.match(/-?\d+\.\d+/g);
+        return [Number(nums[0]), Number(nums[1])];
+      }));
+    });
   }
 
   function initializeMap() {
@@ -199,53 +339,52 @@
       return false;
     }
 
-    campusBounds = L.latLngBounds(CAMPUS_POLYGON);
+    viewBounds = VIEW_BOUNDS
+      ? L.latLngBounds(VIEW_BOUNDS)
+      : L.latLngBounds(CAMPUS_POLYGON);
 
-    // Give the map frame the same shape as the campus
-    const midLat = (campusBounds.getNorth() + campusBounds.getSouth()) / 2;
-    const widthM =
-      (campusBounds.getEast() - campusBounds.getWest()) *
-      111320 * Math.cos(midLat * Math.PI / 180);
-    const heightM =
-      (campusBounds.getNorth() - campusBounds.getSouth()) * 110574;
-
+    // A wide frame across the page
     element.style.width = "100%";
-    element.style.maxWidth = MAP_MAX_WIDTH + "px";
-    element.style.height = "auto";
-    element.style.aspectRatio = widthM.toFixed(1) + " / " + heightM.toFixed(1);
-    element.style.margin = "0 auto";
+    element.style.maxWidth = "none";
+    element.style.height = MAP_HEIGHT + "px";
+    element.style.aspectRatio = "auto";
 
     map = L.map(element, {
       maxZoom: 19,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
-      maxBounds: campusBounds,
-      maxBoundsViscosity: 1.0
+      zoomAnimation: false   // keeps the names layer exactly on the campus outline
+    });
+
+    // Layer 1: buildings and roads for the whole map, without any text
+    L.tileLayer(TILES_BASE, {
+      maxZoom: 19,
+      subdomains: "abcd",
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
+        'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    }).addTo(map);
+
+    // Layer 2: OpenStreetMap with names, clipped to the campus outline
+    map.createPane("namesPane");
+    namesPane = map.getPane("namesPane");
+    namesPane.style.zIndex = 250;
+
+    L.tileLayer(TILES_NAMES, {
+      maxZoom: 19,
+      pane: "namesPane"
+    }).addTo(map);
+
+    ["buildings", "nodes", "incidents"].forEach(name => {
+      layers[name] = L.layerGroup().addTo(map);
     });
 
     fitCampus();
+
+    map.on("move zoom viewreset resize zoomend moveend", updateNamesClip);
     window.addEventListener("resize", fitCampus);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
-
-    // Helper for setting the exact boundary: open the page with ?pick=1
-    // and right-click the map to read the coordinates.
-    if (/[?&]pick=1/.test(window.location.search)) {
-      map.on("contextmenu", event => {
-        L.popup()
-          .setLatLng(event.latlng)
-          .setContent(event.latlng.lat.toFixed(6) + ", " + event.latlng.lng.toFixed(6))
-          .openOn(map);
-      });
-    }
-
-    ["buildings", "nodes", "incidents", "responders"].forEach(name => {
-      layers[name] = L.layerGroup().addTo(map);
-    });
+    if (pickMode) enablePickMode();
 
     return true;
   }
@@ -254,16 +393,18 @@
     const element = document.getElementById("map-message");
     if (!element) return;
 
-    const total = layerPoints.buildings.length + layerPoints.nodes.length;
+    const buildings = layerPoints.buildings.length;
+    const nodes = layerPoints.nodes.length;
+    const emergencies = layerPoints.incidents.length;
 
-    element.textContent = total > 0 || layerPoints.incidents.length > 0
-      ? "Showing " + layerPoints.buildings.length + " building(s), " +
-        layerPoints.nodes.length + " node(s) and " +
-        layerPoints.incidents.length + " active emergency location(s)."
-      : "No valid building or node coordinates found in the database.";
+    element.textContent = buildings + nodes + emergencies > 0
+      ? "Showing " + buildings + " building(s), " + nodes +
+        " active node(s) and " + emergencies + " active emergency location(s)."
+      : "No buildings or active nodes yet. An active node appears as a green dot, " +
+        "and an SOS alert as a pulsing red marker.";
   }
 
-  // Buildings: pin with a permanent name label
+  // Buildings: pin with a permanent name, only for buildings inside the campus
   function renderBuildings(buildings) {
     layers.buildings.clearLayers();
     const points = [];
@@ -274,45 +415,47 @@
       const point = [Number(building.latitude), Number(building.longitude)];
       const name = building.name || "Building";
 
-      L.marker(point)
-        .bindPopup(
-          "<strong>" + escapeHtml(name) + "</strong><br>" +
-          "<span>Campus building</span>"
-        )
-        .bindTooltip(escapeHtml(name), {
+      const marker = L.marker(point).bindPopup(
+        "<strong>" + escapeHtml(name) + "</strong><br>" +
+        "<span>Campus building</span>"
+      );
+
+      if (insideCampus(point[0], point[1])) {
+        marker.bindTooltip(escapeHtml(name), {
           permanent: true,
           direction: "right",
           className: "eligtas-label"
-        })
-        .addTo(layers.buildings);
+        });
+      }
 
+      marker.addTo(layers.buildings);
       points.push(point);
     });
 
     layerPoints.buildings = points;
   }
 
+  // Active nodes: green dot (only nodes that are connected to the web)
   function renderNodes(nodes) {
     layers.nodes.clearLayers();
     const points = [];
 
     nodes.forEach(node => {
+      if (String(node.connection).toLowerCase() !== "online") return;
       if (!validCoordinate(node.latitude, node.longitude)) return;
 
       const point = [Number(node.latitude), Number(node.longitude)];
 
       L.circleMarker(point, {
-        radius: 8,
-        color: "#991B1B",
+        radius: 7,
+        color: "#065F46",
         weight: 2,
-        fillColor: "#DC2626",
-        fillOpacity: 0.9
+        fillColor: "#10B981",
+        fillOpacity: 0.95
       })
         .bindPopup(
           "<strong>Node " + escapeHtml(node.node_id || "") + "</strong><br>" +
-          "Building: " + escapeHtml(node.building_name || "Unknown") + "<br>" +
-          "Connection: " + escapeHtml(node.connection || "Unknown") + "<br>" +
-          "Status: " + escapeHtml(node.status || "Unknown") + "<br>" +
+          "Connection: Online<br>" +
           "Last update: " + escapeHtml(formatDate(node.last_update))
         )
         .addTo(layers.nodes);
@@ -323,7 +466,8 @@
     layerPoints.nodes = points;
   }
 
-  // Active emergencies: pulsing red marker (darker for Level 2)
+  // Active emergencies: the location sent by the SOS device
+  // (pulsing red marker, darker for Level 2)
   function renderIncidentMarkers(incidents) {
     layers.incidents.clearLayers();
     const points = [];
@@ -345,9 +489,14 @@
       L.marker(point, { icon })
         .bindPopup(
           "<strong>Emergency #" + escapeHtml(incident.id) + "</strong><br>" +
-          escapeHtml(incident.trigger_type || "Incident") +
-          " (Level " + escapeHtml(incident.level) + ")<br>" +
-          "Building: " + escapeHtml(incident.building_name || "Unknown") + "<br>" +
+          "Level: " + escapeHtml(incident.level) +
+          " (" + escapeHtml(incident.trigger_type || "Incident") + ")<br>" +
+          "Node ID: " + escapeHtml(incident.node || "Unknown") + "<br>" +
+          "Location: " + escapeHtml(
+            describeLocation(
+              incident.building_name, incident.latitude, incident.longitude
+            )
+          ) + "<br>" +
           "Status: " + escapeHtml(incident.status_label || incident.status) + "<br>" +
           escapeHtml(formatDate(incident.created_at))
         )
@@ -357,32 +506,6 @@
     });
 
     layerPoints.incidents = points;
-  }
-
-  // Safety Office personnel: green circle, only when recently updated
-  function renderResponders(locations) {
-    layers.responders.clearLayers();
-
-    locations.forEach(person => {
-      if (!person.is_tracking) return;
-      if (!validCoordinate(person.latitude, person.longitude)) return;
-
-      const updated = new Date(person.last_updated).getTime();
-      if (!Number.isFinite(updated) || Date.now() - updated > STALE_MS) return;
-
-      L.circleMarker([Number(person.latitude), Number(person.longitude)], {
-        radius: 9,
-        color: "#065F46",
-        weight: 3,
-        fillColor: "#10B981",
-        fillOpacity: 0.9
-      })
-        .bindPopup(
-          "<strong>Safety Office: " + escapeHtml(person.username) + "</strong><br>" +
-          "Last updated: " + escapeHtml(formatDate(person.last_updated))
-        )
-        .addTo(layers.responders);
-    });
   }
 
   // ------------------------------------------------------------
@@ -438,7 +561,7 @@
 
       const values = [
         (incident.trigger_type || "Incident") + " (Level " + incident.level + ")",
-        incident.building_name || "-",
+        incident.building_name || "Outside registered buildings",
         incident.status_label || incident.status || "-",
         formatDate(incident.created_at)
       ];
@@ -478,11 +601,10 @@
     loading = true;
 
     try {
-      const [buildings, nodes, incidents, responders] = await Promise.all([
+      const [buildings, nodes, incidents] = await Promise.all([
         fetchList(API.buildings),
         fetchList(API.nodes),
-        fetchList(API.incidents),
-        fetchList(API.responders)
+        fetchList(API.incidents)
       ]);
 
       const failed = [];
@@ -513,15 +635,9 @@
         failed.push("incidents");
       }
 
-      if (responders.ok) {
-        renderResponders(responders.items);
-      } else {
-        failed.push("personnel locations");
-      }
-
       updateMapMessage();
 
-      const allUnreachable = [buildings, nodes, incidents, responders]
+      const allUnreachable = [buildings, nodes, incidents]
         .every(part => part.status === 0);
 
       if (allUnreachable) {
@@ -538,127 +654,6 @@
     } finally {
       loading = false;
     }
-  }
-
-  // ------------------------------------------------------------
-  // Safety Office live GPS tracking
-  // ------------------------------------------------------------
-  let watchId = null;
-  let heartbeat = null;
-  let lastPosition = null;
-  let lastSent = 0;
-
-  function stopRemote() {
-    // Works even while the page is closing
-    try {
-      fetch(API.responders, {
-        method: "POST",
-        keepalive: true,
-        headers: {
-          Authorization: "Bearer " + window.Eligtas.token,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ is_tracking: false })
-      });
-    } catch (error) {
-      /* nothing else to do */
-    }
-  }
-
-  function setupGPSTracking() {
-    const button = document.getElementById("start-gps-tracking");
-    const status = document.getElementById("gps-status");
-
-    if (!button || !status) return;
-
-    const startHtml = '<i class="fa-solid fa-location-dot"></i> Start GPS Tracking';
-    const stopHtml = '<i class="fa-solid fa-stop-circle"></i> Stop GPS Tracking';
-
-    async function sendLocation() {
-      if (!lastPosition) return;
-
-      lastSent = Date.now();
-
-      try {
-        const response = await window.Eligtas.authFetch(API.responders, {
-          method: "POST",
-          body: JSON.stringify({
-            latitude: lastPosition.latitude,
-            longitude: lastPosition.longitude
-          })
-        });
-
-        if (!response.ok) throw new Error("rejected");
-
-        status.textContent =
-          "GPS tracking is active. Last update: " +
-          new Date().toLocaleTimeString("en-PH", { timeZone: "Asia/Manila" });
-      } catch (error) {
-        status.textContent = "GPS is on, but the location could not be sent. Retrying...";
-      }
-    }
-
-    function stopLocal() {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-
-      if (heartbeat !== null) clearInterval(heartbeat);
-      heartbeat = null;
-
-      lastPosition = null;
-      button.innerHTML = startHtml;
-      status.textContent = "GPS tracking is currently off.";
-    }
-
-    button.addEventListener("click", () => {
-      // Stop
-      if (watchId !== null) {
-        stopLocal();
-        stopRemote();
-        setTimeout(loadDashboard, 800);
-        return;
-      }
-
-      // Start
-      if (!navigator.geolocation) {
-        status.textContent = "GPS is not supported by this browser.";
-        return;
-      }
-
-      status.textContent = "Waiting for GPS permission...";
-
-      watchId = navigator.geolocation.watchPosition(
-        position => {
-          lastPosition = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude
-          };
-
-          // Do not flood the server: at most one update every 5 seconds
-          if (Date.now() - lastSent >= 5000) sendLocation();
-        },
-        error => {
-          status.textContent = "GPS error: " + error.message;
-          stopLocal();
-        },
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-      );
-
-      // Keeps the marker alive when the person stands still
-      heartbeat = setInterval(sendLocation, 30000);
-
-      button.innerHTML = stopHtml;
-      status.textContent = "GPS tracking is starting...";
-    });
-
-    // Stop sharing when the person logs out or leaves the page
-    window.Eligtas.onLogout(() => {
-      if (watchId !== null) stopRemote();
-    });
-
-    window.addEventListener("pagehide", () => {
-      if (watchId !== null) stopRemote();
-    });
   }
 
   // ------------------------------------------------------------
@@ -692,7 +687,7 @@
         const message = JSON.parse(event.data);
 
         if (message.type === "emergency_notification") {
-          toast(message.emergency.message || "New emergency update.");
+          showAlert(message.emergency || {});
           loadDashboard();
         }
       } catch (error) {
@@ -722,7 +717,6 @@
 
     if (!initializeMap()) return;
 
-    setupGPSTracking();
     loadDashboard();
 
     setInterval(() => {

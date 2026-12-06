@@ -5,13 +5,16 @@ from django.db import models
 
 
 class Building(models.Model):
+    code = models.CharField(max_length=20, blank=True)  # official number, e.g. "BLDG 16"
     name = models.CharField(max_length=100)
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    # An SOS within this distance (meters) of the point counts as inside this building
+    radius_m = models.PositiveIntegerField(default=40)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return self.name
+        return f"{self.code} {self.name}".strip()
 
 
 class Node(models.Model):
@@ -28,17 +31,21 @@ class Node(models.Model):
     )
 
     node_id = models.CharField(max_length=20, primary_key=True)  # e.g., ELN-001
-    building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name="nodes")
-    latitude = models.DecimalField(max_digits=9, decimal_places=6)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6)
     sensors = models.JSONField(default=list)  # Example: ["Button", "Vibration", "GPS"]
     connection = models.CharField(max_length=20, choices=CONNECTION_CHOICES, default="offline")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="normal")
     last_update = models.DateTimeField(auto_now=True)
 
-    # Wearable owner (shown on the Building & Nodes page)
+    # Last known GPS location, sent by the device while it is connected
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+
+    # Registered by the USTP Admin
     student_name = models.CharField(max_length=100, blank=True)
     student_number = models.CharField(max_length=20, blank=True)
+    year_level = models.CharField(max_length=20, blank=True)   # e.g., "3rd Year"
+    section = models.CharField(max_length=20, blank=True)      # e.g., "BSIT 3A"
+    guardian_name = models.CharField(max_length=100, blank=True)
     guardian_number = models.CharField(max_length=20, blank=True)
 
     # Secret the ESP32 sends with each alert. Never expose it in the API.
@@ -50,7 +57,7 @@ class Node(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.node_id} - {self.building.name}"
+        return f"{self.node_id} - {self.student_name or 'unassigned'}"
 
 
 class Incident(models.Model):
@@ -78,7 +85,13 @@ class Incident(models.Model):
     )
 
     node = models.ForeignKey(Node, on_delete=models.SET_NULL, null=True, blank=True)
-    building = models.ForeignKey(Building, on_delete=models.CASCADE)
+
+    # The building that contains the SOS location. Empty when the SOS is
+    # outside every registered building.
+    building = models.ForeignKey(
+        Building, on_delete=models.SET_NULL, null=True, blank=True
+    )
+
     trigger_type = models.CharField(max_length=50, choices=TYPE_CHOICES)  # Medical or Earthquake
     level = models.PositiveSmallIntegerField(choices=LEVEL_CHOICES, default=1)
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="pending")
@@ -119,7 +132,8 @@ class Incident(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.trigger_type} L{self.level} at {self.building.name} ({self.status})"
+        place = self.building.name if self.building else "outside registered buildings"
+        return f"{self.trigger_type} L{self.level} at {place} ({self.status})"
 
 
 class IncidentLog(models.Model):
