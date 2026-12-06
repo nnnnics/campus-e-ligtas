@@ -14,12 +14,15 @@
   const API = {
     buildings: API_BASE + "/api/buildings/",
     nodes: API_BASE + "/api/nodes/",
-    incidents: API_BASE + "/api/incidents/"
+    incidents: API_BASE + "/api/incidents/",
+    responders: API_BASE + "/api/responder-location/"
   };
 
   const WS_URL = "wss://campus-eligtas-api.onrender.com/ws/emergency/";
 
   const REFRESH_MS = 15000;      // dashboard refresh
+  const GPS_UPDATE_MS = 10000;
+  const RESPONDER_STALE_MS = 60000;
   const FINAL_STATUSES = ["resolved", "false_alarm"];
 
   // ---- Base map ----
@@ -318,8 +321,15 @@
   let map = null;
   let viewBounds = null;
   let baseMapNote = "";
+  let responderWatchId = null;
+  let responderTracking = false;
+  let responderStopping = false;
+  let responderLocationSaved = false;
+  let lastResponderUpdate = 0;
+  let responderUpdatePending = false;
+  let responderUpdatePromise = null;
   const layers = {};
-  const layerPoints = { buildings: [], nodes: [], incidents: [] };
+  const layerPoints = { buildings: [], nodes: [], incidents: [], responders: [] };
 
   function injectStyles() {
     const style = document.createElement("style");
@@ -340,6 +350,9 @@
       "color:#7F1D1D;font:600 10px Inter,sans-serif;padding:1px 5px;" +
       "box-shadow:none;white-space:nowrap}" +
       ".eligtas-label:before{display:none}" +
+      ".eligtas-responder{display:grid;place-items:center;width:24px;height:24px;" +
+      "border:2px solid #fff;border-radius:50%;background:#2563EB;color:#fff;" +
+      "font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.45)}" +
       // names hidden while zoomed out (see LABELS_FROM_ZOOM)
       ".eligtas-zoomed-out .eligtas-label{display:none}";
     document.head.appendChild(style);
@@ -629,7 +642,7 @@
       interactive: false
     }).addTo(map);
 
-    ["buildings", "nodes", "incidents"].forEach(name => {
+    ["buildings", "nodes", "incidents", "responders"].forEach(name => {
       layers[name] = L.layerGroup().addTo(map);
     });
 
@@ -654,10 +667,12 @@
     const buildings = layerPoints.buildings.length;
     const nodes = layerPoints.nodes.length;
     const emergencies = layerPoints.incidents.length;
+    const responders = layerPoints.responders.length;
 
-    let text = buildings + nodes + emergencies > 0
-      ? "Showing " + buildings + " building(s), " + nodes +
-        " active node(s) and " + emergencies + " active emergency location(s)."
+    let text = buildings + nodes + emergencies + responders > 0
+      ? "USTP CDO live map: " + buildings + " building(s), " + nodes +
+        " active node(s), " + emergencies + " emergency location(s) and " +
+        responders + " personnel location(s)."
       : "No mapped buildings or active safety events yet. An active node is a green dot, " +
         "and an SOS alert pulses red.";
 
@@ -759,6 +774,56 @@
     });
 
     layerPoints.nodes = points;
+  }
+
+  function renderResponders(responders) {
+    layers.responders.clearLayers();
+    const points = [];
+    const now = Date.now();
+    const currentUser = localStorage.getItem("username");
+    let ownLocationIsLive = false;
+
+    responders.forEach(responder => {
+      if (!responder.is_tracking || !validCoordinate(responder.latitude, responder.longitude)) {
+        return;
+      }
+
+      const updatedAt = new Date(responder.last_updated).getTime();
+      if (!Number.isFinite(updatedAt) || now - updatedAt > RESPONDER_STALE_MS) return;
+
+      if (responder.username === currentUser) ownLocationIsLive = true;
+
+      const point = [Number(responder.latitude), Number(responder.longitude)];
+      const icon = L.divIcon({
+        className: "",
+        html: '<span class="eligtas-responder"><i class="fa-solid fa-person"></i></span>',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+
+      L.marker(point, { icon })
+        .bindPopup(
+          "<strong>" + escapeHtml(responder.username || "Safety Office personnel") +
+          "</strong><br>Live GPS location<br>Last update: " +
+          escapeHtml(formatDate(responder.last_updated))
+        )
+        .addTo(layers.responders);
+
+      points.push(point);
+    });
+
+    layerPoints.responders = points;
+
+    if (
+      dashboard === "safety" &&
+      ownLocationIsLive &&
+      responderWatchId === null &&
+      !responderStopping
+    ) {
+      responderTracking = true;
+      responderLocationSaved = true;
+      updateGpsControl("GPS tracking is active for this account.");
+    }
   }
 
   // Active emergencies: the location sent by the SOS device
@@ -896,10 +961,11 @@
     loading = true;
 
     try {
-      const [buildings, nodes, incidents] = await Promise.all([
+      const [buildings, nodes, incidents, responders] = await Promise.all([
         fetchList(API.buildings),
         fetchList(API.nodes),
-        fetchList(API.incidents)
+        fetchList(API.incidents),
+        fetchList(API.responders)
       ]);
 
       const failed = [];
@@ -932,9 +998,15 @@
         failed.push("incidents");
       }
 
+      if (responders.ok) {
+        renderResponders(responders.items);
+      } else {
+        failed.push("personnel locations");
+      }
+
       updateMapMessage();
 
-      const allUnreachable = [buildings, nodes, incidents]
+      const allUnreachable = [buildings, nodes, incidents, responders]
         .every(part => part.status === 0);
 
       if (allUnreachable) {
@@ -947,10 +1019,184 @@
       } else {
         showMessage("");
       }
-
     } finally {
       loading = false;
     }
+  }
+
+  function updateGpsControl(message) {
+    const button = document.getElementById("start-gps-tracking");
+    const status = document.getElementById("gps-status");
+    if (status) status.textContent = message;
+    if (!button) return;
+
+    button.disabled = message === "Stopping GPS tracking...";
+    button.innerHTML = responderTracking
+      ? '<i class="fa-solid fa-location-dot"></i> Stop GPS Tracking'
+      : '<i class="fa-solid fa-location-dot"></i> Start GPS Tracking';
+    button.setAttribute("aria-pressed", String(responderTracking));
+  }
+
+  async function saveResponderLocation(data) {
+    const response = await window.Eligtas.authFetch(API.responders, {
+      method: "POST",
+      body: JSON.stringify(data)
+    });
+
+    let result = null;
+    try {
+      result = await response.json();
+    } catch (error) {
+      result = null;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        (result && (result.error || result.detail)) ||
+        "The server could not update GPS tracking."
+      );
+    }
+
+    return result;
+  }
+
+  function stopServerTrackingAfterPendingUpdate() {
+    const pendingUpdate = responderUpdatePromise;
+    return pendingUpdate
+      ? pendingUpdate.catch(() => {}).then(() => saveResponderLocation({ is_tracking: false }))
+      : saveResponderLocation({ is_tracking: false });
+  }
+
+  function stopGpsTracking() {
+    if (responderWatchId !== null) {
+      navigator.geolocation.clearWatch(responderWatchId);
+      responderWatchId = null;
+    }
+
+    responderTracking = false;
+    responderStopping = true;
+    responderLocationSaved = false;
+    updateGpsControl("Stopping GPS tracking...");
+
+    stopServerTrackingAfterPendingUpdate()
+      .then(() => {
+        responderStopping = false;
+        responderLocationSaved = false;
+        updateGpsControl("GPS tracking is off.");
+        loadDashboard();
+      })
+      .catch(error => {
+        responderStopping = false;
+        console.error("Could not stop GPS tracking:", error);
+        updateGpsControl("GPS stopped on this device, but the server could not be updated.");
+        showMessage(error.message);
+      });
+  }
+
+  function startGpsTracking() {
+    if (!navigator.geolocation) {
+      updateGpsControl("This browser does not support GPS tracking.");
+      showMessage("GPS tracking is not available in this browser.");
+      return;
+    }
+
+    responderTracking = true;
+    lastResponderUpdate = 0;
+    updateGpsControl("Waiting for GPS permission and location...");
+
+    try {
+      responderWatchId = navigator.geolocation.watchPosition(
+        position => {
+          const now = Date.now();
+          if (responderUpdatePending || now - lastResponderUpdate < GPS_UPDATE_MS) return;
+
+          lastResponderUpdate = now;
+          responderUpdatePending = true;
+          responderUpdatePromise = saveResponderLocation({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude
+          })
+            .then(() => {
+              if (responderTracking) {
+                updateGpsControl("GPS active. Your location is shared with the response team.");
+              }
+              if (!responderLocationSaved) {
+                responderLocationSaved = true;
+                loadDashboard();
+              }
+            })
+            .catch(error => {
+              console.error("Could not update GPS location:", error);
+              updateGpsControl("GPS is on, but the latest location could not be sent.");
+              showMessage(error.message);
+            })
+            .finally(() => {
+              responderUpdatePending = false;
+              responderUpdatePromise = null;
+            });
+        },
+        error => {
+          if (responderWatchId !== null) {
+            navigator.geolocation.clearWatch(responderWatchId);
+            responderWatchId = null;
+          }
+          responderTracking = false;
+          updateGpsControl("GPS tracking could not start: " + error.message);
+          showMessage("GPS tracking error: " + error.message);
+          if (responderLocationSaved || responderUpdatePromise) {
+            responderStopping = true;
+            updateGpsControl("Stopping GPS tracking...");
+            stopServerTrackingAfterPendingUpdate()
+              .then(() => {
+                responderStopping = false;
+                responderLocationSaved = false;
+                updateGpsControl("GPS tracking is off.");
+                loadDashboard();
+              })
+              .catch(stopError => {
+                responderStopping = false;
+                console.error("Could not clear the server GPS state:", stopError);
+                showMessage("Could not stop server GPS tracking: " + stopError.message);
+              });
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    } catch (error) {
+      responderTracking = false;
+      responderWatchId = null;
+      updateGpsControl("GPS tracking could not start.");
+      showMessage("GPS tracking error: " + error.message);
+      if (responderLocationSaved || responderUpdatePromise) {
+        responderStopping = true;
+        updateGpsControl("Stopping GPS tracking...");
+        stopServerTrackingAfterPendingUpdate()
+          .then(() => {
+            responderStopping = false;
+            responderLocationSaved = false;
+            updateGpsControl("GPS tracking is off.");
+            loadDashboard();
+          })
+          .catch(stopError => {
+            responderStopping = false;
+            console.error("Could not clear the server GPS state:", stopError);
+            showMessage("Could not stop server GPS tracking: " + stopError.message);
+          });
+      }
+    }
+  }
+
+  function initializeGpsControl() {
+    const button = document.getElementById("start-gps-tracking");
+    if (!button) return;
+
+    button.addEventListener("click", () => {
+      if (responderTracking) {
+        stopGpsTracking();
+      } else {
+        startGpsTracking();
+      }
+    });
   }
 
   // ------------------------------------------------------------
@@ -1011,6 +1257,7 @@
 
     updateClock();
     setInterval(updateClock, 1000);
+    initializeGpsControl();
 
     if (!initializeMap()) return;
 
