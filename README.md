@@ -175,6 +175,16 @@ one.
 - turns off server-side cursors when the pooled (`-pooler`) host is used,
   because Neon's pooler (PgBouncer, transaction mode) does not support them.
 
+### HTTPS on the API
+
+On Render the API answers only over HTTPS (`HTTPS_ONLY`, on by default when
+running on Render): `http://` requests are redirected to `https://` (except
+`/health/`, for Render's health check), browsers are told to use HTTPS for
+a year (HSTS), and the Django admin's cookies are sent only over HTTPS. On
+your computer all of this is off, so `http://127.0.0.1:8000` keeps working.
+Wearables must use the `https://` address: a redirected `POST` loses its
+body, so an SOS sent to `http://` would not arrive.
+
 ### Web site security headers
 
 The static site sends these headers on every page (`render.yaml`, `headers`):
