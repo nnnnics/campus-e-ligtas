@@ -69,6 +69,7 @@ class IncidentSerializer(serializers.ModelSerializer):
     verified_by_name = serializers.SerializerMethodField()
     drrm_confirmed_by_name = serializers.SerializerMethodField()
     dispatched_by_name = serializers.SerializerMethodField()
+    assigned_to_name = serializers.SerializerMethodField()
     logs = IncidentLogSerializer(many=True, read_only=True)
 
     class Meta:
@@ -86,6 +87,7 @@ class IncidentSerializer(serializers.ModelSerializer):
             "drrm_confirmed_at",
             "dispatched_by",
             "dispatched_at",
+            "assigned_to",
             "response_unit",
             "resolved_at",
             "created_at",
@@ -121,6 +123,11 @@ class IncidentSerializer(serializers.ModelSerializer):
 
     def get_dispatched_by_name(self, obj):
         return obj.dispatched_by.username if obj.dispatched_by else None
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return None
+        return obj.assigned_to.get_full_name() or obj.assigned_to.username
 
 
 class DeviceAlertSerializer(serializers.Serializer):

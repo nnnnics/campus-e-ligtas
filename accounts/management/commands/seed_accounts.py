@@ -14,8 +14,8 @@ DEFAULT_ACCOUNTS = [
 
 class Command(BaseCommand):
     help = (
-        "Creates or updates the 3 default accounts and deactivates "
-        "every other account (superusers are kept)."
+        "Creates or updates the 3 default accounts and deactivates every other "
+        "admin account. Superusers, responders and students are kept."
     )
 
     def handle(self, *args, **options):
@@ -59,6 +59,7 @@ class Command(BaseCommand):
             User.objects
             .exclude(username__in=usernames)
             .exclude(is_superuser=True)
+            .exclude(role__in=("responder", "student"))
             .filter(is_active=True)
             .update(is_active=False, status="inactive")
         )

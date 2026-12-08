@@ -56,6 +56,8 @@ class Node(models.Model):
     device_key = models.CharField(max_length=64, blank=True, editable=False)
 
     def save(self, *args, **kwargs):
+        # Matched against the student's account (User.student_number)
+        self.student_number = (self.student_number or "").strip()
         if not self.device_key:
             self.device_key = secrets.token_hex(16)
         super().save(*args, **kwargs)
@@ -128,7 +130,13 @@ class Incident(models.Model):
         null=True, blank=True, related_name="dispatched_incidents"
     )
     dispatched_at = models.DateTimeField(null=True, blank=True)
-    response_unit = models.CharField(max_length=100, blank=True)  # e.g., DRRM Team Alpha
+    # The responder (Security Team account) sent to this incident. Only they see it.
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="assigned_incidents",
+        limit_choices_to={"role": "responder"},
+    )
+    response_unit = models.CharField(max_length=100, blank=True)  # optional note, e.g. "Team Alpha"
 
     resolved_at = models.DateTimeField(null=True, blank=True)
 
