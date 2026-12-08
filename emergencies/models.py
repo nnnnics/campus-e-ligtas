@@ -9,8 +9,12 @@ class Building(models.Model):
     name = models.CharField(max_length=100)
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
-    # An SOS within this distance (meters) of the point counts as inside this building
+    # An SOS within this distance (meters) of the point counts as inside this building.
+    # Only used when the campus building outlines file is missing.
     radius_m = models.PositiveIntegerField(default=40)
+    # The building's id in "Campus Eligtas/data/campus_buildings.geojson"
+    # (properties.building_id). Empty for buildings added by hand.
+    map_id = models.CharField(max_length=40, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

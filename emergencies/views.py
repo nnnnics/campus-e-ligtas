@@ -116,6 +116,31 @@ def notify(role, incident, message):
         logger.exception("Could not send live notification")
 
 
+def notify_device_location(node_id, incident, latitude, longitude):
+    """Tell the live maps that a device with an open alert has moved."""
+    try:
+        layer = get_channel_layer()
+        if layer is None:
+            return
+
+        location = {
+            "node_id": node_id,
+            "incident_id": incident.id,
+            "latitude": float(latitude),
+            "longitude": float(longitude),
+            "status": incident.status,
+            "at": timezone.now().isoformat(),
+        }
+
+        for role in (SAFETY, DRRM, USTP):
+            async_to_sync(layer.group_send)(
+                f"emergency_notifications_{role}",
+                {"type": "device_location", "location": location},
+            )
+    except Exception:
+        logger.exception("Could not send live device location")
+
+
 def authenticate_node(data):
     """Return the Node if node_id and device_key match, otherwise None."""
     node_id = str(data.get("node_id", ""))
@@ -487,6 +512,17 @@ class DeviceStatusView(APIView):
 
         if incident is None:
             return Response({"status": "idle"})
+
+        # The device with an open alert moved: update its marker on the live maps
+        if "latitude" in updates and (
+            node.latitude is None
+            or node.longitude is None
+            or round(float(node.latitude), 6) != updates["latitude"]
+            or round(float(node.longitude), 6) != updates["longitude"]
+        ):
+            notify_device_location(
+                node.node_id, incident, updates["latitude"], updates["longitude"]
+            )
 
         return Response({
             "incident_id": incident.id,

@@ -1,10 +1,10 @@
-import math
 import secrets
 from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework import serializers
 
+from .campus_buildings import find_building
 from .models import (
     Building,
     Node,
@@ -16,40 +16,6 @@ from .models import (
 
 # A node that has not reported for this long is shown as offline
 NODE_TIMEOUT_SECONDS = 120
-
-
-# ---------------------------------------------------------------
-# Which building is the SOS in?
-# ---------------------------------------------------------------
-def distance_m(lat1, lon1, lat2, lon2):
-    """Distance in meters between two GPS points."""
-    radius = 6371000
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    d_phi = p2 - p1
-    d_lambda = math.radians(lon2 - lon1)
-
-    a = (
-        math.sin(d_phi / 2) ** 2
-        + math.cos(p1) * math.cos(p2) * math.sin(d_lambda / 2) ** 2
-    )
-    return 2 * radius * math.asin(math.sqrt(a))
-
-
-def find_building(latitude, longitude):
-    """The nearest building whose radius contains the point, or None."""
-    if latitude is None or longitude is None:
-        return None
-
-    lat, lng = float(latitude), float(longitude)
-    best, best_distance = None, None
-
-    for building in Building.objects.all():
-        d = distance_m(lat, lng, float(building.latitude), float(building.longitude))
-
-        if d <= building.radius_m and (best is None or d < best_distance):
-            best, best_distance = building, d
-
-    return best
 
 
 # ---------------------------------------------------------------

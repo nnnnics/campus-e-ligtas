@@ -68,3 +68,10 @@ class EmergencyNotificationConsumer(AsyncJsonWebsocketConsumer):
             "type": "emergency_notification",
             "emergency": event["emergency"]
         })
+
+    async def device_location(self, event):
+        # A device with an open alert reported a new GPS position
+        await self.send_json({
+            "type": "device_location",
+            "location": event["location"]
+        })

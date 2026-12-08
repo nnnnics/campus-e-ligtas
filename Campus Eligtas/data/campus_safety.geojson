@@ -1,0 +1,229 @@
+{
+ "type": "FeatureCollection",
+ "name": "USTP CDO campus safety places",
+ "attribution": "Building outlines and entrances (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)",
+ "note": "kind is one of: exit, assembly_point (Point), evacuation_area (Polygon). Exits are building entrances from OpenStreetMap. Assembly points and evacuation areas are not mapped yet: the Safety Office must add the official ones. Do not guess them.",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "osm-node-4267502191",
+   "properties": {
+    "id": "osm-node-4267502191",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6574723,
+     8.4862557
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-4267502214",
+   "properties": {
+    "id": "osm-node-4267502214",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.657245,
+     8.4859302
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-4267548319",
+   "properties": {
+    "id": "osm-node-4267548319",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6570897,
+     8.4849226
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-10886763916",
+   "properties": {
+    "id": "osm-node-10886763916",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6563735,
+     8.4856539
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-10886763943",
+   "properties": {
+    "id": "osm-node-10886763943",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6556444,
+     8.4865109
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13266374653",
+   "properties": {
+    "id": "osm-node-13266374653",
+    "kind": "exit",
+    "name": "Staircase entrance (Building 56)",
+    "wheelchair": "no"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6561782,
+     8.4876157
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376094971",
+   "properties": {
+    "id": "osm-node-13376094971",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6563828,
+     8.486092
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376094973",
+   "properties": {
+    "id": "osm-node-13376094973",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6564877,
+     8.4860073
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376094976",
+   "properties": {
+    "id": "osm-node-13376094976",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.656258,
+     8.4859827
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376094977",
+   "properties": {
+    "id": "osm-node-13376094977",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6558587,
+     8.4864771
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376094978",
+   "properties": {
+    "id": "osm-node-13376094978",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6568554,
+     8.4852443
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376190583",
+   "properties": {
+    "id": "osm-node-13376190583",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6568056,
+     8.4849359
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "osm-node-13376190584",
+   "properties": {
+    "id": "osm-node-13376190584",
+    "kind": "exit",
+    "name": "Entrance",
+    "wheelchair": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     124.6569278,
+     8.48497
+    ]
+   }
+  }
+ ]
+}
