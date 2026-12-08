@@ -35,3 +35,31 @@ IMPORTANT:
   current model/API described in the project does not yet provide ownership/assignment
   or responder location endpoints.
 - Do not expose Django SECRET_KEY or other server secrets in frontend files.
+
+CAMPUS MAP (js/map.js)
+- Every dashboard uses the shared map in js/map.js (EligtasMap). Load
+  leaflet.js, js/config.js and js/map.js before js/role-dashboard.js.
+- 2D map (default): Leaflet with CARTO tiles, falling back to Esri imagery,
+  then OpenStreetMap. No key needed.
+- 3D map: MapLibre GL with free MapTiler vector tiles. Put a free MapTiler
+  key in js/config.js (MAPTILER_KEY) to enable the "3D" button. Restrict the
+  key to your site's address in the MapTiler dashboard. Without a key, or if
+  the 3D map fails to load, the 2D map is used.
+- The map is locked to the USTP CDO campus (bounds and minimum zoom 17).
+  "Recenter" brings the campus back into view. "Layers" turns layers on/off.
+
+CAMPUS DATA FILES (data/)
+- data/campus_buildings.geojson: building outlines and names. The web map
+  draws it, and the Django backend uses the SAME file to find which building
+  an SOS came from (point in polygon, with 15 m allowance for GPS error).
+  After changing it, run:  python manage.py sync_buildings
+  Each feature has properties: id, building_id (parts of one building share
+  it), name, code (official building number), levels, kind.
+- data/campus_safety.geojson: exits (Point, kind "exit"), assembly points
+  (Point, kind "assembly_point") and evacuation areas (Polygon, kind
+  "evacuation_area"). Exits are building entrances from OpenStreetMap.
+  Assembly points and evacuation areas are EMPTY: the Safety Office must add
+  the official ones. Do not guess them.
+- Outlines and entrances are (c) OpenStreetMap contributors, ODbL 1.0.
+  Keep the attribution when sharing or changing these files. Several
+  buildings have no name or code yet; check them against the campus map.

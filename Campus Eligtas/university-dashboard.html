@@ -130,11 +130,11 @@
             <!-- MAP LEGEND -->
             <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-brand-muted">
                 <span><i class="fa-solid fa-draw-polygon text-red-600"></i> USTP campus boundary</span>
-                <span><i class="fa-solid fa-circle text-red-600"></i> Verified building (name on zoom)</span>
-                <span><i class="fa-solid fa-circle text-slate-400"></i> Building outside campus</span>
-                <span><i class="fa-solid fa-circle text-emerald-500"></i> Active E-LIGTAS node</span>
-                <span><i class="fa-solid fa-person text-blue-600"></i> Live personnel location</span>
-                <span><i class="fa-solid fa-circle text-red-700"></i> SOS emergency (darker = Level 2)</span>
+                <span><i class="fa-solid fa-building text-red-400" aria-hidden="true"></i> Campus building (name on zoom)</span>
+                <span><i class="fa-solid fa-circle text-red-600" aria-hidden="true"></i> Medical SOS</span>
+                <span><i class="fa-solid fa-circle text-orange-600" aria-hidden="true"></i> Earthquake SOS (pulsing = Level 2)</span>
+                <span><i class="fa-solid fa-circle text-emerald-500" aria-hidden="true"></i> Active E-LIGTAS node</span>
+                <span><i class="fa-solid fa-person text-blue-600" aria-hidden="true"></i> Live personnel location</span>
             </div>
 
             <div id="campus-map"></div>
@@ -180,6 +180,7 @@
     <!-- SCRIPTS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/role-dashboard.js?v=10"></script>
+    <script src="js/map.js?v=12"></script>
+    <script src="js/role-dashboard.js?v=12"></script>
 </body>
 </html>
