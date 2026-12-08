@@ -6,7 +6,12 @@ from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
 
 # Who may receive live emergency notifications
-ALLOWED_ROLES = ["safety_admin", "drrm_admin", "university_admin"]
+ALLOWED_ROLES = ["safety_admin", "drrm_admin", "university_admin", "responder", "student"]
+
+# These roles also receive every update sent to their role.
+# Responders and students only get updates about their own incidents,
+# sent to their personal group (see emergencies/views.py notify_people).
+ROLE_GROUP_ROLES = ["safety_admin", "drrm_admin", "university_admin"]
 
 
 @database_sync_to_async
@@ -42,26 +47,25 @@ class EmergencyNotificationConsumer(AsyncJsonWebsocketConsumer):
             return
 
         # Safety Office gets new alerts, DRRM gets Level 2 escalations,
-        # USTP Admin gets dispatch notifications.
-        if getattr(self.user, "role", None) not in ALLOWED_ROLES:
+        # USTP Admin gets dispatch notifications. Responders get their
+        # assigned incidents, students get updates on their own alerts.
+        role = getattr(self.user, "role", None)
+        if role not in ALLOWED_ROLES:
             await self.close(code=4403)
             return
 
-        self.group_name = f"emergency_notifications_{self.user.role}"
+        self.group_names = [f"emergency_user_{self.user.id}"]
+        if role in ROLE_GROUP_ROLES:
+            self.group_names.append(f"emergency_notifications_{role}")
 
-        await self.channel_layer.group_add(
-            self.group_name,
-            self.channel_name
-        )
+        for group in self.group_names:
+            await self.channel_layer.group_add(group, self.channel_name)
 
         await self.accept()
 
     async def disconnect(self, close_code):
-        if hasattr(self, "group_name"):
-            await self.channel_layer.group_discard(
-                self.group_name,
-                self.channel_name
-            )
+        for group in getattr(self, "group_names", []):
+            await self.channel_layer.group_discard(group, self.channel_name)
 
     async def emergency_notification(self, event):
         await self.send_json({

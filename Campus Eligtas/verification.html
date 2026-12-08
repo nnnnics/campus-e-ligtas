@@ -246,6 +246,7 @@
       };
 
       let incidents = [];
+      let responders = [];   // active responder accounts (Safety Office dispatch)
       let lastSignature = "";
 
       const queueEl = document.getElementById("incidentList");
@@ -412,9 +413,12 @@
 
           incidents = Array.isArray(data) ? data : ((data && data.results) || []);
 
-          const signature = JSON.stringify(
-            incidents.map(i => [i.id, i.status, i.response_unit])
-          );
+          if (ROLE === "safety_admin") await loadResponders();
+
+          const signature = JSON.stringify([
+            incidents.map(i => [i.id, i.status, i.response_unit, i.assigned_to]),
+            responders.map(r => [r.id, r.is_tracking, r.open_incidents])
+          ]);
 
           // Do not redraw if nothing changed, or while someone is typing
           if (!force && signature === lastSignature) return;
@@ -496,6 +500,63 @@
         return button;
       }
 
+      async function loadResponders() {
+        try {
+          const { res, data } = await callApi("/responders/");
+          if (res.ok && Array.isArray(data)) responders = data;
+        } catch (e) {
+          // Keep the last list; the dispatch form says if it is empty
+        }
+      }
+
+      // Responder picker for dispatching (required by the API)
+      function responderSelect() {
+        const select = el(
+          "select",
+          "flex-1 min-w-[220px] px-3.5 py-2.5 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-red/50"
+        );
+        select.setAttribute("aria-label", "Responder to dispatch");
+
+        const first = el("option", "", responders.length
+          ? "Choose the responder to dispatch..."
+          : "No active responder accounts");
+        first.value = "";
+        select.appendChild(first);
+
+        responders.forEach(r => {
+          const details = [];
+          if (r.is_tracking) details.push("GPS on");
+          if (r.open_incidents) details.push(r.open_incidents + " open");
+          const option = el("option", "",
+            r.name + (details.length ? " (" + details.join(", ") + ")" : ""));
+          option.value = String(r.id);
+          select.appendChild(option);
+        });
+
+        select.disabled = responders.length === 0;
+        return select;
+      }
+
+      // Responder picker + optional note, and the body to send
+      function dispatchFields() {
+        const who = responderSelect();
+        const note = textInput("Note (optional), e.g. team name");
+
+        return {
+          elements: [who, note],
+          body: () => ({ assigned_to: who.value, response_unit: note.value.trim() }),
+          ok: () => {
+            if (who.value) return true;
+            openPopup("Responder Needed",
+              responders.length
+                ? "Choose the responder to dispatch."
+                : "There are no active responder accounts. Ask the USTP Admin to add them.",
+              "reject");
+            return false;
+          }
+        };
+      }
+
       function textInput(placeholder) {
         const input = el(
           "input",
@@ -535,18 +596,14 @@
             );
 
             if (incident.level === 1) {
-              const unit = textInput("Response unit or personnel to deploy");
+              const fields = dispatchFields();
               bar.append(
-                unit,
+                ...fields.elements,
                 actionButton(
                   "Verify & Dispatch", "fa-truck-medical",
                   "bg-brand-red hover:bg-brand-red-dark",
                   btn => {
-                    if (!unit.value.trim()) {
-                      openPopup("Response Unit Needed",
-                        "Enter the personnel or unit being dispatched.", "reject");
-                      return;
-                    }
+                    if (!fields.ok()) return;
                     runActionSequence(
                       incident.id,
                       [
@@ -557,7 +614,7 @@
                         },
                         {
                           path: "dispatch",
-                          body: { response_unit: unit.value.trim() },
+                          body: fields.body(),
                           label: "Dispatch",
                           successMessage: "Personnel dispatched."
                         }
@@ -615,23 +672,16 @@
             (incident.status === "verified" && incident.level === 1) ||
             incident.status === "drrm_confirmed"
           ) {
-            const unit = textInput("Response unit or personnel (e.g. Safety Team Alpha)");
+            const fields = dispatchFields();
 
             bar.append(
-              unit,
+              ...fields.elements,
               actionButton(
                 "Dispatch Personnel", "fa-truck-medical",
                 "bg-brand-red hover:bg-brand-red-dark",
                 btn => {
-                  if (!unit.value.trim()) {
-                    openPopup("Response Unit Needed",
-                      "Enter the personnel or unit being dispatched.", "reject");
-                    return;
-                  }
-                  runAction(
-                    incident.id, "dispatch",
-                    { response_unit: unit.value.trim() }, btn, "Dispatching..."
-                  );
+                  if (!fields.ok()) return;
+                  runAction(incident.id, "dispatch", fields.body(), btn, "Dispatching...");
                 }
               )
             );
@@ -784,11 +834,12 @@
         if (incident.drrm_confirmed_by_name) {
           addField(details, "DRRM confirmed by", incident.drrm_confirmed_by_name);
         }
-        if (incident.response_unit) {
+        if (incident.assigned_to_name || incident.response_unit) {
+          const sent = [incident.assigned_to_name, incident.response_unit]
+            .filter(Boolean).join(" - ");
           addField(
             details, "Dispatched",
-            incident.response_unit +
-              (incident.dispatched_by_name ? " (by " + incident.dispatched_by_name + ")" : "")
+            sent + (incident.dispatched_by_name ? " (by " + incident.dispatched_by_name + ")" : "")
           );
         }
 
@@ -863,7 +914,7 @@
             incident.status === "false_alarm"
               ? (incident.verified_by_name || "-")
               : (incident.dispatched_by_name || incident.verified_by_name || "-"),
-            incident.response_unit || "-"
+            [incident.assigned_to_name, incident.response_unit].filter(Boolean).join(" - ") || "-"
           ];
 
           values.forEach(value => row.appendChild(el("td", "px-5 py-4", value)));

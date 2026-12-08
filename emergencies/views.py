@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -32,6 +33,7 @@ from .serializers import (
 )
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
 
 # ---------------------------------------------------------------
 # ROLES
@@ -40,6 +42,8 @@ SAFETY = "safety_admin"        # Safety Office Admin
 DRRM = "drrm_admin"            # DRRM Team
 USTP = "university_admin"      # USTP Admin
 MAIN = "main_admin"
+RESPONDER = "responder"        # Security Team: sees incidents assigned to them
+STUDENT = "student"            # sees alerts from their own wearable
 
 STAFF_ROLES = (SAFETY, DRRM, USTP, MAIN)
 ADMIN_ROLES = (USTP, MAIN)
@@ -116,6 +120,50 @@ def notify(role, incident, message):
         logger.exception("Could not send live notification")
 
 
+def user_group(user_id):
+    """Websocket group of one person (see consumers.py)."""
+    return f"emergency_user_{user_id}"
+
+
+def student_ids(incident):
+    """Student accounts linked to the wearable that sent this alert."""
+    number = (incident.node.student_number if incident.node else "").strip()
+    if not number:
+        return []
+    return list(
+        User.objects
+        .filter(role=STUDENT, is_active=True, student_number__iexact=number)
+        .values_list("id", flat=True)
+    )
+
+
+def notify_people(incident, message):
+    """Send an update to the responder assigned to this incident and to the
+    student whose wearable sent it. Nobody else receives it."""
+    try:
+        if not get_settings().enable_notifications:
+            return
+
+        layer = get_channel_layer()
+        if layer is None:
+            return
+
+        people = set(student_ids(incident))
+        if incident.assigned_to_id:
+            people.add(incident.assigned_to_id)
+
+        for user_id in people:
+            async_to_sync(layer.group_send)(
+                user_group(user_id),
+                {
+                    "type": "emergency_notification",
+                    "emergency": emergency_data(incident, message),
+                },
+            )
+    except Exception:
+        logger.exception("Could not send live notification to people")
+
+
 def notify_device_location(node_id, incident, latitude, longitude):
     """Tell the live maps that a device with an open alert has moved."""
     try:
@@ -132,9 +180,13 @@ def notify_device_location(node_id, incident, latitude, longitude):
             "at": timezone.now().isoformat(),
         }
 
-        for role in (SAFETY, DRRM, USTP):
+        groups = [f"emergency_notifications_{role}" for role in (SAFETY, DRRM, USTP)]
+        if incident.assigned_to_id:
+            groups.append(user_group(incident.assigned_to_id))
+
+        for group in groups:
             async_to_sync(layer.group_send)(
-                f"emergency_notifications_{role}",
+                group,
                 {"type": "device_location", "location": location},
             )
     except Exception:
@@ -212,22 +264,36 @@ class NodeViewSet(StaffReadAdminWrite, viewsets.ModelViewSet):
 class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Incident.objects.all()  # needed by the router
     serializer_class = IncidentSerializer
-    permission_classes = [roles(*STAFF_ROLES)]
+    permission_classes = [roles(*STAFF_ROLES, RESPONDER, STUDENT)]
 
     def get_queryset(self):
         queryset = (
             Incident.objects
             .select_related(
                 "building", "node", "verified_by",
-                "drrm_confirmed_by", "dispatched_by",
+                "drrm_confirmed_by", "dispatched_by", "assigned_to",
             )
             .prefetch_related("logs__performed_by")
             .order_by("-created_at")
         )
 
+        user = self.request.user
+        role = getattr(user, "role", None)
+
         # DRRM only sees Level 2 incidents that the Safety Office escalated
-        if getattr(self.request.user, "role", None) == DRRM:
+        if role == DRRM:
             queryset = queryset.filter(level=2, escalated_at__isnull=False)
+
+        # A responder only sees the incidents assigned to them
+        elif role == RESPONDER:
+            queryset = queryset.filter(assigned_to=user)
+
+        # A student only sees alerts from their own wearable
+        elif role == STUDENT:
+            number = (user.student_number or "").strip()
+            if not number:
+                return queryset.none()
+            queryset = queryset.filter(node__student_number__iexact=number)
 
         return queryset
 
@@ -274,6 +340,11 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
                 remarks=remarks,
             )
 
+        # The assigned responder and the student get every status change
+        notify_people(
+            incident,
+            f"{incident.trigger_type} Level {incident.level} alert #{incident.id}: {label}",
+        )
         return incident, None
 
     def _respond(self, incident, message):
@@ -383,17 +454,27 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
     def dispatch_personnel(self, request, pk=None):
         unit = str(request.data.get("response_unit", "")).strip()[:100]
 
-        if not unit:
+        # The responder account sent to the incident (required)
+        raw_id = str(request.data.get("assigned_to", "")).strip()
+        responder = (
+            User.objects.filter(pk=int(raw_id), role=RESPONDER, is_active=True).first()
+            if raw_id.isdigit() else None
+        )
+
+        if responder is None:
             return Response(
-                {"error": "Enter the response unit or personnel being dispatched."},
+                {"error": "Choose the responder to dispatch."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         now = timezone.now()
+        who = responder.get_full_name() or responder.username
+        sent = f"{who} ({unit})" if unit else who
 
         def apply(incident):
             incident.dispatched_by = request.user
             incident.dispatched_at = now
+            incident.assigned_to = responder
             incident.response_unit = unit
 
         # Level 1 can be dispatched once verified.
@@ -402,14 +483,14 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
             pk,
             {1: ("verified",), 2: ("drrm_confirmed",)},
             "dispatched", "Dispatched", apply,
-            remarks=f"Dispatched: {unit}",
+            remarks=f"Dispatched: {sent}",
         )
         if error:
             return error
 
-        notify(USTP, incident, f"Personnel dispatched: {unit}")
+        notify(USTP, incident, f"Personnel dispatched: {sent}")
 
-        return self._respond(incident, f"Personnel dispatched: {unit}")
+        return self._respond(incident, f"Personnel dispatched: {sent}")
 
     # ----- Safety Office: mark resolved -----
     @action(detail=True, methods=["post"], url_path="resolve",
@@ -463,6 +544,9 @@ class DeviceAlertView(APIView):
 
         if get_settings().send_to_emergency_office:
             notify(SAFETY, incident, f"New Level {incident.level} SOS alert.")
+
+        # The student whose wearable sent it sees that it was received
+        notify_people(incident, "Your SOS alert was received by the Safety Office.")
 
         return Response(
             {"id": incident.id, "status": incident.status},
@@ -571,8 +655,9 @@ class SystemSettingViewSet(viewsets.ViewSet):
 class ResponderLocationView(APIView):
 
     def get_permissions(self):
+        # Safety Office staff and responders share their own GPS position
         if self.request.method == "POST":
-            return [roles(SAFETY)()]
+            return [roles(SAFETY, RESPONDER)()]
         return [roles(*STAFF_ROLES)()]
 
     def get(self, request):
@@ -618,3 +703,65 @@ class ResponderLocationView(APIView):
         )
 
         return Response({"message": "GPS location updated successfully."})
+
+
+# ---------------------------------------------------------------
+# RESPONDERS (for the Safety Office dispatch form)
+# ---------------------------------------------------------------
+class ResponderListView(APIView):
+    """Active responder accounts the Safety Office can dispatch."""
+
+    permission_classes = [roles(SAFETY, USTP, MAIN)]
+
+    def get(self, request):
+        responders = (
+            User.objects
+            .filter(role=RESPONDER, is_active=True)
+            .select_related("responder_location")
+            .order_by("first_name", "last_name", "username")
+        )
+
+        data = []
+        for user in responders:
+            location = getattr(user, "responder_location", None)
+            data.append({
+                "id": user.id,
+                "username": user.username,
+                "name": user.get_full_name() or user.username,
+                "phone": user.phone or "",
+                "is_tracking": bool(location and location.is_tracking),
+                "last_updated": location.last_updated if location else None,
+                "open_incidents": user.assigned_incidents
+                    .exclude(status__in=("resolved", "false_alarm")).count(),
+            })
+
+        return Response(data)
+
+
+# ---------------------------------------------------------------
+# AUDIT LOG (main admin and USTP Admin)
+# ---------------------------------------------------------------
+class AuditLogView(APIView):
+    """Every action taken on every incident, newest first (latest 500)."""
+
+    permission_classes = [roles(USTP, MAIN)]
+
+    def get(self, request):
+        logs = (
+            IncidentLog.objects
+            .select_related("incident", "incident__building", "performed_by")
+            .order_by("-created_at")[:500]
+        )
+
+        return Response([
+            {
+                "id": log.id,
+                "incident_id": log.incident_id,
+                "incident": str(log.incident),
+                "action": log.action,
+                "remarks": log.remarks,
+                "performed_by": log.performed_by.username if log.performed_by else None,
+                "created_at": log.created_at,
+            }
+            for log in logs
+        ])
