@@ -13,6 +13,8 @@
 
   const SERVERS = {
     local: "http://127.0.0.1:8000",
+    // The Render API service (render.yaml, campus-eligtas-api). If Render gave
+    // it another address, change it here and in render.yaml.
     production: "https://campus-eligtas-api.onrender.com"
   };
 

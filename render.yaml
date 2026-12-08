@@ -1,0 +1,142 @@
+# Render Blueprint: the backend API and the web dashboards, both on free plans.
+# Create both at once: Render dashboard > New > Blueprint > this repo.
+# Step-by-step guide: README.md, "Deploy on Render".
+#
+# Never put secrets in this file. Values marked "sync: false" are typed into
+# the Render dashboard when the Blueprint is created.
+#
+# If Render cannot give a service the name below (the onrender.com address is
+# taken), it adds a suffix such as campus-eligtas-api-x1yz. Then replace the
+# addresses below and in "Campus Eligtas/js/config.js" with the real ones.
+
+services:
+  # ---------------------------------------------------------------
+  # Backend: Django + DRF + Channels, served by Daphne (ASGI)
+  # https://campus-eligtas-api.onrender.com
+  # ---------------------------------------------------------------
+  - type: web
+    name: campus-eligtas-api
+    runtime: python
+    plan: free
+    region: singapore          # next to the Neon database; cannot be changed later
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --noinput &&
+      python manage.py migrate --noinput &&
+      python manage.py sync_buildings
+    startCommand: daphne -b 0.0.0.0 -p $PORT --proxy-headers campus_eligtas_backend.asgi:application
+    healthCheckPath: /health/
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: campus-eligtas-api.onrender.com
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://campus-eligtas-web.onrender.com
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://campus-eligtas-web.onrender.com,https://campus-eligtas-api.onrender.com
+      # Neon *pooled* connection string (host contains "-pooler", ends with
+      # ?sslmode=require&channel_binding=require)
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_CONN_MAX_AGE
+        value: "0"
+      # Device reports are saved when a wearable moves this far, plus a
+      # heartbeat save this often (keep it above 300 so Neon can suspend)
+      - key: DEVICE_MOVE_WRITE_M
+        value: "10"
+      - key: DEVICE_HEARTBEAT_SECONDS
+        value: "600"
+      # Passwords of the 3 default accounts, read by "manage.py seed_accounts"
+      - key: SAFETY_ADMIN_PASSWORD
+        sync: false
+      - key: DRRM_ADMIN_PASSWORD
+        sync: false
+      - key: USTP_ADMIN_PASSWORD
+        sync: false
+
+  # ---------------------------------------------------------------
+  # Web dashboards: plain HTML/JS from the "Campus Eligtas" folder
+  # https://campus-eligtas-web.onrender.com
+  # Static sites are served from Render's global CDN (no region, no plan)
+  # and do not sleep.
+  # ---------------------------------------------------------------
+  - type: web
+    name: campus-eligtas-web
+    runtime: static
+    # Copied to public/ so the published folder has no space in its name
+    buildCommand: rm -rf public && cp -R "Campus Eligtas" public && rm -f public/README.txt
+    staticPublishPath: ./public
+    routes:
+      # "/" serves index.html, the login page. These make the page addresses
+      # work without ".html" too. (A real file always wins over a rule.)
+      - type: redirect
+        source: /login
+        destination: /
+      - type: redirect
+        source: /admin-dashboard
+        destination: /admin-dashboard.html
+      - type: redirect
+        source: /safety-dashboard
+        destination: /safety-dashboard.html
+      - type: redirect
+        source: /drrm-dashboard
+        destination: /drrm-dashboard.html
+      - type: redirect
+        source: /university-dashboard
+        destination: /university-dashboard.html
+      - type: redirect
+        source: /responder-dashboard
+        destination: /responder-dashboard.html
+      - type: redirect
+        source: /student-dashboard
+        destination: /student-dashboard.html
+      - type: redirect
+        source: /verification
+        destination: /verification.html
+      - type: redirect
+        source: /reports
+        destination: /reports.html
+      - type: redirect
+        source: /buildings
+        destination: /buildings.html
+      - type: redirect
+        source: /users
+        destination: /users.html
+      - type: redirect
+        source: /settings
+        destination: /settings.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Permissions-Policy
+        value: geolocation=(self), camera=(), microphone=()
+      # Pages, scripts and styles may come only from this site and the CDNs
+      # below; map tiles only from CARTO, Esri, OpenStreetMap and MapTiler;
+      # API calls only to the backend above. Inline scripts are still allowed
+      # because the pages use them.
+      - path: /*
+        name: Content-Security-Policy
+        value: >-
+          default-src 'self';
+          script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;
+          style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com;
+          font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+          img-src 'self' data: blob: https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tile.openstreetmap.org https://api.maptiler.com https://unpkg.com;
+          connect-src 'self' https://campus-eligtas-api.onrender.com wss://campus-eligtas-api.onrender.com https://api.maptiler.com https://routing.openstreetmap.de https://unpkg.com;
+          worker-src 'self' blob:;
+          child-src 'self' blob:;
+          object-src 'none';
+          base-uri 'self';
+          form-action 'self';
+          frame-ancestors 'none'

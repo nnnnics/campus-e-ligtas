@@ -6,16 +6,36 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# On Render, set SECRET_KEY as an environment variable.
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-local-dev-only')
 
-# On Render, set DEBUG to False. Locally it defaults to True.
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+def env_list(name, default=''):
+    """A comma-separated environment variable as a list."""
+    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.onrender.com']
+
+# Render sets RENDER=true on its servers (and during the build).
+ON_RENDER = os.environ.get('RENDER', '').lower() == 'true'
+
+# Every production setting comes from environment variables (render.yaml
+# lists them). Without them, the defaults below are for your own computer.
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
+if not SECRET_KEY:
+    if ON_RENDER:
+        raise ImproperlyConfigured('Set the SECRET_KEY environment variable.')
+    SECRET_KEY = 'django-insecure-local-dev-only'
+
+# True on your computer, False on Render unless DEBUG=True is set there.
+DEBUG = os.environ.get('DEBUG', 'False' if ON_RENDER else 'True') == 'True'
+
+ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', '127.0.0.1,localhost')
+
+# Render's own address for this service (such as campus-eligtas-api.onrender.com)
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -122,17 +142,17 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # HTTPS behind Render's proxy
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
-# CORS Configuration
+# Web pages allowed to call this API: the static site on Render, or Live
+# Server on your computer. Comma-separated, with https:// and no trailing slash.
 CORS_ALLOW_ALL_ORIGINS = False
-CORS_ALLOWED_ORIGINS = [
-    "http://127.0.0.1:5500",
-    "http://localhost:5500",
-    "https://campus-eligtas.onrender.com",
-]
-CSRF_TRUSTED_ORIGINS = [
-    "https://campus-eligtas-api.onrender.com",
-    "https://campus-eligtas.onrender.com",
-]
+CORS_ALLOWED_ORIGINS = env_list(
+    'CORS_ALLOWED_ORIGINS', 'http://127.0.0.1:5500,http://localhost:5500'
+)
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
+if RENDER_EXTERNAL_HOSTNAME:
+    own_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
+    if own_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(own_origin)
 
 # Django REST Framework
 REST_FRAMEWORK = {
@@ -155,6 +175,9 @@ DEVICE_HEARTBEAT_SECONDS = int(os.environ.get('DEVICE_HEARTBEAT_SECONDS', '600')
 
 
 # Django Channels - Notification Layer
+# In memory: live updates reach only websockets connected to this same server
+# process. Fine for Render's free plan (one instance). With more instances,
+# switch to channels_redis.
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels.layers.InMemoryChannelLayer",
