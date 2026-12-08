@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
+  <script src="js/config.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Emergency Verification - Campus E-LIGTAS</title>
 
@@ -211,8 +212,8 @@
       // auth.js sends the browser away when the user is not allowed on this page
       if (!window.Eligtas) return;
 
-      const API_URL = "https://campus-eligtas-api.onrender.com/api";
-      const WS_URL = "wss://campus-eligtas-api.onrender.com/ws/emergency/";
+      const API_URL = window.ELIGTAS_CONFIG.API_BASE + "/api";
+      const WS_URL = window.ELIGTAS_CONFIG.WS_URL;
       const ROLE = window.Eligtas.role;
       const FINAL_STATUSES = ["resolved", "false_alarm"];
 

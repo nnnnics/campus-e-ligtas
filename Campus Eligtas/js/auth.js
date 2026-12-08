@@ -5,7 +5,8 @@
 (() => {
   "use strict";
 
-  const API_BASE = "https://campus-eligtas-api.onrender.com";
+  // Server address comes from js/config.js (load it before this file)
+  const API_BASE = window.ELIGTAS_CONFIG.API_BASE;
   const REFRESH_URL = API_BASE + "/api/accounts/token/refresh/";
 
   const HOME = {
