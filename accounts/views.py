@@ -50,12 +50,17 @@ class MeView(APIView):
         }
 
         if user.role == "student":
+            from emergencies.device_presence import is_online
             from emergencies.models import Node
 
             number = (user.student_number or "").strip()
             nodes = Node.objects.filter(student_number__iexact=number) if number else []
             data["devices"] = [
-                {"node_id": node.node_id, "connection": node.connection, "status": node.status}
+                {
+                    "node_id": node.node_id,
+                    "connection": "online" if is_online(node) else "offline",
+                    "status": node.status,
+                }
                 for node in nodes
             ]
 

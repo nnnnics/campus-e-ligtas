@@ -1,5 +1,4 @@
 import logging
-import secrets
 from datetime import timedelta
 
 from asgiref.sync import async_to_sync
@@ -15,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from . import device_presence
 from .models import (
     Building,
     Node,
@@ -191,25 +191,6 @@ def notify_device_location(node_id, incident, latitude, longitude):
             )
     except Exception:
         logger.exception("Could not send live device location")
-
-
-def authenticate_node(data):
-    """Return the Node if node_id and device_key match, otherwise None."""
-    node_id = str(data.get("node_id", ""))
-    device_key = str(data.get("device_key", ""))
-
-    node = Node.objects.filter(pk=node_id).first()
-
-    if (
-        node
-        and node.device_key
-        and secrets.compare_digest(
-            node.device_key.encode(), device_key.encode()
-        )
-    ):
-        return node
-
-    return None
 
 
 class DeviceThrottle(AnonRateThrottle):
@@ -556,57 +537,60 @@ class DeviceAlertView(APIView):
 
 class DeviceStatusView(APIView):
     """The device asks what is happening with its alert (for the LED).
-    It can also send its GPS location, which keeps its green dot current."""
+    It can also send its GPS location, which keeps its green dot current.
+
+    The device reports every 5 seconds, so this view only writes to the
+    database when the device moved 10 m or more, plus a heartbeat every few
+    minutes (see device_presence.py). The live maps still get every move."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [DeviceThrottle]
 
     def post(self, request):
-        node = authenticate_node(request.data)
+        device = device_presence.authenticate(
+            request.data.get("node_id"), request.data.get("device_key")
+        )
 
-        if node is None:
+        if device is None:
             return Response(
                 {"error": "Invalid node or device key."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        # Heartbeat: shows the node as online, and records where the device is
-        updates = {"connection": "online", "last_update": timezone.now()}
-
+        latitude = longitude = None
         try:
-            latitude = round(float(request.data.get("latitude")), 6)
-            longitude = round(float(request.data.get("longitude")), 6)
+            lat = round(float(request.data.get("latitude")), 6)
+            lng = round(float(request.data.get("longitude")), 6)
 
-            if -90 <= latitude <= 90 and -180 <= longitude <= 180:
-                updates["latitude"] = latitude
-                updates["longitude"] = longitude
+            if -90 <= lat <= 90 and -180 <= lng <= 180:
+                latitude, longitude = lat, lng
         except (TypeError, ValueError):
             pass
 
-        Node.objects.filter(pk=node.pk).update(**updates)
+        # Saved only when the device moved 10 m or more (or first report)
+        updates = device_presence.report(device, latitude, longitude)
+        if updates:
+            Node.objects.filter(pk=device.node_id).update(**updates)
 
-        incident = (
-            Incident.objects
-            .filter(node=node)
-            .exclude(status__in=("resolved", "false_alarm"))
-            .order_by("-created_at")
-            .first()
-        )
+        # Heartbeat: every few minutes, one query marks reporting devices online
+        heartbeat = device_presence.heartbeat_due()
+        if heartbeat:
+            Node.objects.filter(pk__in=heartbeat).update(
+                connection="online", last_update=timezone.now()
+            )
+
+        incident = device_presence.open_incident(device)
 
         if incident is None:
             return Response({"status": "idle"})
 
-        # The device with an open alert moved: update its marker on the live maps
-        if "latitude" in updates and (
-            node.latitude is None
-            or node.longitude is None
-            or round(float(node.latitude), 6) != updates["latitude"]
-            or round(float(node.longitude), 6) != updates["longitude"]
+        # The device with an open alert moved: update its marker on the live
+        # maps, even when the database was not written
+        if latitude is not None and device_presence.should_push(
+            device, latitude, longitude
         ):
-            notify_device_location(
-                node.node_id, incident, updates["latitude"], updates["longitude"]
-            )
+            notify_device_location(device.node_id, incident, latitude, longitude)
 
         return Response({
             "incident_id": incident.id,
