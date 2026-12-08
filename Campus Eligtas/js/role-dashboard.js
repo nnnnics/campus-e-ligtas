@@ -9,7 +9,9 @@
 (() => {
   "use strict";
 
-  const API_BASE = "https://campus-eligtas-api.onrender.com";
+  // Server addresses come from js/config.js
+  const CONFIG = window.ELIGTAS_CONFIG;
+  const API_BASE = CONFIG.API_BASE;
 
   const API = {
     buildings: API_BASE + "/api/buildings/",
@@ -18,7 +20,7 @@
     responders: API_BASE + "/api/responder-location/"
   };
 
-  const WS_URL = "wss://campus-eligtas-api.onrender.com/ws/emergency/";
+  const WS_URL = CONFIG.WS_URL;
 
   const REFRESH_MS = 15000;      // dashboard refresh
   const GPS_UPDATE_MS = 10000;
@@ -28,7 +30,7 @@
   // ---- Base map ----
   // Free CARTO key: gives the plain street map WITHOUT text.
   // Left empty, the page tries a satellite image first, then OpenStreetMap.
-  const CARTO_KEY = "cb1_5lsg_1_e208060dad60d51333df2e9b";
+  const CARTO_KEY = CONFIG.CARTO_KEY;
 
   // ---- USTP Cagayan de Oro campus outline [latitude, longitude] ----
   // OpenStreetMap campus boundary (way 427550462).

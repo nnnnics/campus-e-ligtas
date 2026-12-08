@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
+  <script src="js/config.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Emergency Reports - Campus E-LIGTAS</title>
 
@@ -253,7 +254,7 @@
       // 2. Fetch Data from Django Backend (with fallback)
       async function fetchIncidents() {
         try {
-          const response = await fetch('https://campus-eligtas-api.onrender.com/api/incidents/', {
+          const response = await fetch(window.ELIGTAS_CONFIG.API_BASE + '/api/incidents/', {
             headers: { 'Authorization': `Bearer ${token}` }
           });
           if (response.ok) {

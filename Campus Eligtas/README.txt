@@ -14,8 +14,10 @@ INSTALL:
 2. Copy js/role-dashboard.js into your existing js folder.
 3. Copy css/role-dashboard.css into your existing css folder.
 4. Keep your existing css/style.css and assets/logo.png.
-5. Open js/role-dashboard.js and set API_BASE to your Django backend address.
-   It currently uses https://campus-eligtas-api.onrender.com.
+5. Server addresses and map keys live in js/config.js. Pages opened from
+   localhost/127.0.0.1 use the local Django server (http://127.0.0.1:8000);
+   anywhere else uses https://campus-eligtas-api.onrender.com.
+   Every page must load js/config.js before its other scripts.
 6. Ensure login stores:
    localStorage.setItem("accessToken", data.access);
    localStorage.setItem("refreshToken", data.refresh);
