@@ -130,7 +130,7 @@ services:
         value: >-
           default-src 'self';
           script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;
-          style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com;
+          style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net;
           font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com;
           img-src 'self' data: blob: https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tile.openstreetmap.org https://api.maptiler.com https://unpkg.com;
           connect-src 'self' https://campus-eligtas-api.onrender.com wss://campus-eligtas-api.onrender.com https://api.maptiler.com https://routing.openstreetmap.de https://unpkg.com;
