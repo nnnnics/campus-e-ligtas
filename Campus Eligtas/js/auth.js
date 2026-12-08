@@ -10,15 +10,21 @@
   const REFRESH_URL = API_BASE + "/api/accounts/token/refresh/";
 
   const HOME = {
+    main_admin: "admin-dashboard.html",
     safety_admin: "safety-dashboard.html",
     drrm_admin: "drrm-dashboard.html",
-    university_admin: "university-dashboard.html"
+    university_admin: "university-dashboard.html",
+    responder: "responder-dashboard.html",
+    student: "student-dashboard.html"
   };
 
   const LABEL = {
+    main_admin: "Main Admin",
     safety_admin: "Safety Office Admin",
     drrm_admin: "DRRM Team",
-    university_admin: "USTP Admin"
+    university_admin: "USTP Admin",
+    responder: "Security Team",
+    student: "Student"
   };
 
   // Which roles may open which page
@@ -26,11 +32,14 @@
     "safety-dashboard.html": ["safety_admin"],
     "drrm-dashboard.html": ["drrm_admin"],
     "university-dashboard.html": ["university_admin"],
+    "admin-dashboard.html": ["main_admin"],
+    "responder-dashboard.html": ["responder"],
+    "student-dashboard.html": ["student"],
     "verification.html": ["safety_admin", "drrm_admin"],
-    "buildings.html": ["safety_admin", "university_admin"],
-    "reports.html": ["safety_admin", "drrm_admin", "university_admin"],
-    "users.html": ["university_admin"],
-    "settings.html": ["university_admin"]
+    "buildings.html": ["safety_admin", "university_admin", "main_admin"],
+    "reports.html": ["safety_admin", "drrm_admin", "university_admin", "main_admin"],
+    "users.html": ["university_admin", "main_admin"],
+    "settings.html": ["university_admin", "main_admin"]
   };
 
   // Sidebar per role: [file, label, icon]
@@ -52,6 +61,19 @@
       ["reports.html", "Incident Reports", "fa-file-lines"],
       ["users.html", "User Accounts", "fa-users"],
       ["settings.html", "Settings", "fa-gear"]
+    ],
+    main_admin: [
+      ["admin-dashboard.html", "Admin Dashboard", "fa-chart-line"],
+      ["users.html", "User Accounts", "fa-users"],
+      ["buildings.html", "Buildings & Nodes", "fa-building"],
+      ["reports.html", "Incident Reports", "fa-file-lines"],
+      ["settings.html", "Settings", "fa-gear"]
+    ],
+    responder: [
+      ["responder-dashboard.html", "My Assignments", "fa-person-running"]
+    ],
+    student: [
+      ["student-dashboard.html", "My Safety", "fa-shield-heart"]
     ]
   };
 

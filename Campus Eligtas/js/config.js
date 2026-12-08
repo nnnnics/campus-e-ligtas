@@ -44,6 +44,12 @@
     // MapTiler: vector tiles for the 3D map (MapLibre engine).
     // Get a free key at https://cloud.maptiler.com/account/keys/ and restrict it
     // to your site's address there. Leave empty to offer only the 2D map.
-    MAPTILER_KEY: ""
+    MAPTILER_KEY: "",
+
+    // ---- Student safety page ----
+    // Campus emergency numbers, shown on the student page. Use only numbers
+    // confirmed by the Safety Office. Example:
+    //   { label: "Safety Office", number: "0917 000 0000" }
+    EMERGENCY_CONTACTS: []
   });
 })();

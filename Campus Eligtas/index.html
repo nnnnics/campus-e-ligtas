@@ -136,11 +136,14 @@ Claro M. Recto Avenue, Lapasan, Cagayan de Oro City
 
     const LOGIN_URL = window.ELIGTAS_CONFIG.API_BASE + "/api/accounts/login/";
 
-    // Only these three roles have a web dashboard
+    // The home page of each role
     const rolePages = {
+        main_admin: "admin-dashboard.html",
         university_admin: "university-dashboard.html",
         drrm_admin: "drrm-dashboard.html",
-        safety_admin: "safety-dashboard.html"
+        safety_admin: "safety-dashboard.html",
+        responder: "responder-dashboard.html",
+        student: "student-dashboard.html"
     };
 
     const form = document.getElementById("loginForm");

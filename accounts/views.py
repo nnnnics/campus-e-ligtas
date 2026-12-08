@@ -1,6 +1,9 @@
 from django.contrib.auth import get_user_model
 from rest_framework import viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .permissions import IsUniversityAdminOrMainAdmin
@@ -29,6 +32,34 @@ class UserViewSet(viewsets.ReadOnlyModelViewSet):
             queryset = queryset.exclude(role="main_admin")
 
         return queryset
+
+
+class MeView(APIView):
+    """The signed-in account. For students, also the wearables linked to them."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        data = {
+            "id": user.id,
+            "username": user.username,
+            "name": user.get_full_name() or user.username,
+            "role": user.role,
+            "student_number": user.student_number,
+        }
+
+        if user.role == "student":
+            from emergencies.models import Node
+
+            number = (user.student_number or "").strip()
+            nodes = Node.objects.filter(student_number__iexact=number) if number else []
+            data["devices"] = [
+                {"node_id": node.node_id, "connection": node.connection, "status": node.status}
+                for node in nodes
+            ]
+
+        return Response(data)
 
 
 class CustomLoginView(TokenObtainPairView):
