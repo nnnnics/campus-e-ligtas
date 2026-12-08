@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 db.sqlite3
 .env
+staticfiles/
+# Render static site build output (see render.yaml)
+public/

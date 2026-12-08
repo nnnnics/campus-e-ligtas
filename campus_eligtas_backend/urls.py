@@ -1,5 +1,7 @@
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
+from django.views.decorators.http import require_safe
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
@@ -13,6 +15,14 @@ from emergencies.views import (
     SystemSettingViewSet
 )
 
+
+@require_safe
+def health(request):
+    """For Render's health check and uptime pingers. Does not touch the
+    database, so pings do not wake Neon."""
+    return JsonResponse({"status": "ok"})
+
+
 router = DefaultRouter()
 router.register(r'users', UserViewSet)
 router.register(r'buildings', BuildingViewSet)
@@ -21,6 +31,7 @@ router.register(r'incidents', IncidentViewSet)
 router.register(r'settings', SystemSettingViewSet, basename='settings')
 
 urlpatterns = [
+    path('health/', health, name='health'),
     path('admin/', admin.site.urls),
     path('api/', include(router.urls)),
     path('api/accounts/', include('accounts.urls')), # Routes /api/accounts/register/
