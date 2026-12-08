@@ -15,8 +15,16 @@ DEFAULT_ACCOUNTS = [
 class Command(BaseCommand):
     help = (
         "Creates or updates the 3 default accounts and deactivates every other "
-        "admin account. Superusers, responders and students are kept."
+        "admin account. Superusers, responders and students are kept. "
+        "With --keep-others (used on every Render deploy) no account is deactivated."
     )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--keep-others",
+            action="store_true",
+            help="Only create or update the 3 default accounts; leave every other account as it is.",
+        )
 
     def handle(self, *args, **options):
         User = get_user_model()
@@ -54,6 +62,10 @@ class Command(BaseCommand):
             user.save()
 
             self.stdout.write(f"{username}: ready ({role})")
+
+        if options["keep_others"]:
+            self.stdout.write("Other accounts left as they are.")
+            return
 
         deactivated = (
             User.objects
