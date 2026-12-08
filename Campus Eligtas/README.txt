@@ -16,7 +16,7 @@ INSTALL:
 4. Keep your existing css/style.css and assets/logo.png.
 5. Server addresses and map keys live in js/config.js. Pages opened from
    localhost/127.0.0.1 use the local Django server (http://127.0.0.1:8000);
-   anywhere else uses https://campus-eligtas-api.onrender.com.
+   anywhere else uses https://campus-eligtas-api-ex5j.onrender.com.
    Every page must load js/config.js before its other scripts.
 6. Ensure login stores:
    localStorage.setItem("accessToken", data.access);
