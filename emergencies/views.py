@@ -1,9 +1,9 @@
 import logging
-import secrets
 from datetime import timedelta
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from . import device_presence
 from .models import (
     Building,
     Node,
@@ -32,6 +33,7 @@ from .serializers import (
 )
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
 
 # ---------------------------------------------------------------
 # ROLES
@@ -40,6 +42,8 @@ SAFETY = "safety_admin"        # Safety Office Admin
 DRRM = "drrm_admin"            # DRRM Team
 USTP = "university_admin"      # USTP Admin
 MAIN = "main_admin"
+RESPONDER = "responder"        # Security Team: sees incidents assigned to them
+STUDENT = "student"            # sees alerts from their own wearable
 
 STAFF_ROLES = (SAFETY, DRRM, USTP, MAIN)
 ADMIN_ROLES = (USTP, MAIN)
@@ -116,6 +120,50 @@ def notify(role, incident, message):
         logger.exception("Could not send live notification")
 
 
+def user_group(user_id):
+    """Websocket group of one person (see consumers.py)."""
+    return f"emergency_user_{user_id}"
+
+
+def student_ids(incident):
+    """Student accounts linked to the wearable that sent this alert."""
+    number = (incident.node.student_number if incident.node else "").strip()
+    if not number:
+        return []
+    return list(
+        User.objects
+        .filter(role=STUDENT, is_active=True, student_number__iexact=number)
+        .values_list("id", flat=True)
+    )
+
+
+def notify_people(incident, message):
+    """Send an update to the responder assigned to this incident and to the
+    student whose wearable sent it. Nobody else receives it."""
+    try:
+        if not get_settings().enable_notifications:
+            return
+
+        layer = get_channel_layer()
+        if layer is None:
+            return
+
+        people = set(student_ids(incident))
+        if incident.assigned_to_id:
+            people.add(incident.assigned_to_id)
+
+        for user_id in people:
+            async_to_sync(layer.group_send)(
+                user_group(user_id),
+                {
+                    "type": "emergency_notification",
+                    "emergency": emergency_data(incident, message),
+                },
+            )
+    except Exception:
+        logger.exception("Could not send live notification to people")
+
+
 def notify_device_location(node_id, incident, latitude, longitude):
     """Tell the live maps that a device with an open alert has moved."""
     try:
@@ -132,32 +180,17 @@ def notify_device_location(node_id, incident, latitude, longitude):
             "at": timezone.now().isoformat(),
         }
 
-        for role in (SAFETY, DRRM, USTP):
+        groups = [f"emergency_notifications_{role}" for role in (SAFETY, DRRM, USTP)]
+        if incident.assigned_to_id:
+            groups.append(user_group(incident.assigned_to_id))
+
+        for group in groups:
             async_to_sync(layer.group_send)(
-                f"emergency_notifications_{role}",
+                group,
                 {"type": "device_location", "location": location},
             )
     except Exception:
         logger.exception("Could not send live device location")
-
-
-def authenticate_node(data):
-    """Return the Node if node_id and device_key match, otherwise None."""
-    node_id = str(data.get("node_id", ""))
-    device_key = str(data.get("device_key", ""))
-
-    node = Node.objects.filter(pk=node_id).first()
-
-    if (
-        node
-        and node.device_key
-        and secrets.compare_digest(
-            node.device_key.encode(), device_key.encode()
-        )
-    ):
-        return node
-
-    return None
 
 
 class DeviceThrottle(AnonRateThrottle):
@@ -212,22 +245,36 @@ class NodeViewSet(StaffReadAdminWrite, viewsets.ModelViewSet):
 class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Incident.objects.all()  # needed by the router
     serializer_class = IncidentSerializer
-    permission_classes = [roles(*STAFF_ROLES)]
+    permission_classes = [roles(*STAFF_ROLES, RESPONDER, STUDENT)]
 
     def get_queryset(self):
         queryset = (
             Incident.objects
             .select_related(
                 "building", "node", "verified_by",
-                "drrm_confirmed_by", "dispatched_by",
+                "drrm_confirmed_by", "dispatched_by", "assigned_to",
             )
             .prefetch_related("logs__performed_by")
             .order_by("-created_at")
         )
 
+        user = self.request.user
+        role = getattr(user, "role", None)
+
         # DRRM only sees Level 2 incidents that the Safety Office escalated
-        if getattr(self.request.user, "role", None) == DRRM:
+        if role == DRRM:
             queryset = queryset.filter(level=2, escalated_at__isnull=False)
+
+        # A responder only sees the incidents assigned to them
+        elif role == RESPONDER:
+            queryset = queryset.filter(assigned_to=user)
+
+        # A student only sees alerts from their own wearable
+        elif role == STUDENT:
+            number = (user.student_number or "").strip()
+            if not number:
+                return queryset.none()
+            queryset = queryset.filter(node__student_number__iexact=number)
 
         return queryset
 
@@ -274,6 +321,11 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
                 remarks=remarks,
             )
 
+        # The assigned responder and the student get every status change
+        notify_people(
+            incident,
+            f"{incident.trigger_type} Level {incident.level} alert #{incident.id}: {label}",
+        )
         return incident, None
 
     def _respond(self, incident, message):
@@ -383,17 +435,27 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
     def dispatch_personnel(self, request, pk=None):
         unit = str(request.data.get("response_unit", "")).strip()[:100]
 
-        if not unit:
+        # The responder account sent to the incident (required)
+        raw_id = str(request.data.get("assigned_to", "")).strip()
+        responder = (
+            User.objects.filter(pk=int(raw_id), role=RESPONDER, is_active=True).first()
+            if raw_id.isdigit() else None
+        )
+
+        if responder is None:
             return Response(
-                {"error": "Enter the response unit or personnel being dispatched."},
+                {"error": "Choose the responder to dispatch."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         now = timezone.now()
+        who = responder.get_full_name() or responder.username
+        sent = f"{who} ({unit})" if unit else who
 
         def apply(incident):
             incident.dispatched_by = request.user
             incident.dispatched_at = now
+            incident.assigned_to = responder
             incident.response_unit = unit
 
         # Level 1 can be dispatched once verified.
@@ -402,14 +464,14 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
             pk,
             {1: ("verified",), 2: ("drrm_confirmed",)},
             "dispatched", "Dispatched", apply,
-            remarks=f"Dispatched: {unit}",
+            remarks=f"Dispatched: {sent}",
         )
         if error:
             return error
 
-        notify(USTP, incident, f"Personnel dispatched: {unit}")
+        notify(USTP, incident, f"Personnel dispatched: {sent}")
 
-        return self._respond(incident, f"Personnel dispatched: {unit}")
+        return self._respond(incident, f"Personnel dispatched: {sent}")
 
     # ----- Safety Office: mark resolved -----
     @action(detail=True, methods=["post"], url_path="resolve",
@@ -464,6 +526,9 @@ class DeviceAlertView(APIView):
         if get_settings().send_to_emergency_office:
             notify(SAFETY, incident, f"New Level {incident.level} SOS alert.")
 
+        # The student whose wearable sent it sees that it was received
+        notify_people(incident, "Your SOS alert was received by the Safety Office.")
+
         return Response(
             {"id": incident.id, "status": incident.status},
             status=status.HTTP_201_CREATED,
@@ -472,57 +537,60 @@ class DeviceAlertView(APIView):
 
 class DeviceStatusView(APIView):
     """The device asks what is happening with its alert (for the LED).
-    It can also send its GPS location, which keeps its green dot current."""
+    It can also send its GPS location, which keeps its green dot current.
+
+    The device reports every 5 seconds, so this view only writes to the
+    database when the device moved 10 m or more, plus a heartbeat every few
+    minutes (see device_presence.py). The live maps still get every move."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [DeviceThrottle]
 
     def post(self, request):
-        node = authenticate_node(request.data)
+        device = device_presence.authenticate(
+            request.data.get("node_id"), request.data.get("device_key")
+        )
 
-        if node is None:
+        if device is None:
             return Response(
                 {"error": "Invalid node or device key."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        # Heartbeat: shows the node as online, and records where the device is
-        updates = {"connection": "online", "last_update": timezone.now()}
-
+        latitude = longitude = None
         try:
-            latitude = round(float(request.data.get("latitude")), 6)
-            longitude = round(float(request.data.get("longitude")), 6)
+            lat = round(float(request.data.get("latitude")), 6)
+            lng = round(float(request.data.get("longitude")), 6)
 
-            if -90 <= latitude <= 90 and -180 <= longitude <= 180:
-                updates["latitude"] = latitude
-                updates["longitude"] = longitude
+            if -90 <= lat <= 90 and -180 <= lng <= 180:
+                latitude, longitude = lat, lng
         except (TypeError, ValueError):
             pass
 
-        Node.objects.filter(pk=node.pk).update(**updates)
+        # Saved only when the device moved 10 m or more (or first report)
+        updates = device_presence.report(device, latitude, longitude)
+        if updates:
+            Node.objects.filter(pk=device.node_id).update(**updates)
 
-        incident = (
-            Incident.objects
-            .filter(node=node)
-            .exclude(status__in=("resolved", "false_alarm"))
-            .order_by("-created_at")
-            .first()
-        )
+        # Heartbeat: every few minutes, one query marks reporting devices online
+        heartbeat = device_presence.heartbeat_due()
+        if heartbeat:
+            Node.objects.filter(pk__in=heartbeat).update(
+                connection="online", last_update=timezone.now()
+            )
+
+        incident = device_presence.open_incident(device)
 
         if incident is None:
             return Response({"status": "idle"})
 
-        # The device with an open alert moved: update its marker on the live maps
-        if "latitude" in updates and (
-            node.latitude is None
-            or node.longitude is None
-            or round(float(node.latitude), 6) != updates["latitude"]
-            or round(float(node.longitude), 6) != updates["longitude"]
+        # The device with an open alert moved: update its marker on the live
+        # maps, even when the database was not written
+        if latitude is not None and device_presence.should_push(
+            device, latitude, longitude
         ):
-            notify_device_location(
-                node.node_id, incident, updates["latitude"], updates["longitude"]
-            )
+            notify_device_location(device.node_id, incident, latitude, longitude)
 
         return Response({
             "incident_id": incident.id,
@@ -571,8 +639,9 @@ class SystemSettingViewSet(viewsets.ViewSet):
 class ResponderLocationView(APIView):
 
     def get_permissions(self):
+        # Safety Office staff and responders share their own GPS position
         if self.request.method == "POST":
-            return [roles(SAFETY)()]
+            return [roles(SAFETY, RESPONDER)()]
         return [roles(*STAFF_ROLES)()]
 
     def get(self, request):
@@ -618,3 +687,65 @@ class ResponderLocationView(APIView):
         )
 
         return Response({"message": "GPS location updated successfully."})
+
+
+# ---------------------------------------------------------------
+# RESPONDERS (for the Safety Office dispatch form)
+# ---------------------------------------------------------------
+class ResponderListView(APIView):
+    """Active responder accounts the Safety Office can dispatch."""
+
+    permission_classes = [roles(SAFETY, USTP, MAIN)]
+
+    def get(self, request):
+        responders = (
+            User.objects
+            .filter(role=RESPONDER, is_active=True)
+            .select_related("responder_location")
+            .order_by("first_name", "last_name", "username")
+        )
+
+        data = []
+        for user in responders:
+            location = getattr(user, "responder_location", None)
+            data.append({
+                "id": user.id,
+                "username": user.username,
+                "name": user.get_full_name() or user.username,
+                "phone": user.phone or "",
+                "is_tracking": bool(location and location.is_tracking),
+                "last_updated": location.last_updated if location else None,
+                "open_incidents": user.assigned_incidents
+                    .exclude(status__in=("resolved", "false_alarm")).count(),
+            })
+
+        return Response(data)
+
+
+# ---------------------------------------------------------------
+# AUDIT LOG (main admin and USTP Admin)
+# ---------------------------------------------------------------
+class AuditLogView(APIView):
+    """Every action taken on every incident, newest first (latest 500)."""
+
+    permission_classes = [roles(USTP, MAIN)]
+
+    def get(self, request):
+        logs = (
+            IncidentLog.objects
+            .select_related("incident", "incident__building", "performed_by")
+            .order_by("-created_at")[:500]
+        )
+
+        return Response([
+            {
+                "id": log.id,
+                "incident_id": log.incident_id,
+                "incident": str(log.incident),
+                "action": log.action,
+                "remarks": log.remarks,
+                "performed_by": log.performed_by.username if log.performed_by else None,
+                "created_at": log.created_at,
+            }
+            for log in logs
+        ])

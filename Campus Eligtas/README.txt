@@ -1,12 +1,12 @@
 CAMPUS E-LIGTAS ROLE DASHBOARDS
 
 Included:
-- university-dashboard.html
-- drrm-dashboard.html
-- safety-dashboard.html
-- responder-dashboard.html
-- student-dashboard.html
-- js/role-dashboard.js
+- admin-dashboard.html, university-dashboard.html, drrm-dashboard.html,
+  safety-dashboard.html, responder-dashboard.html, student-dashboard.html
+- js/role-dashboard.js (Safety, DRRM, USTP dashboards), js/admin-dashboard.js,
+  js/responder-dashboard.js, js/student-dashboard.js
+- js/common.js (shared helpers), js/live.js (live updates with reconnect),
+  js/map.js (campus map)
 - css/role-dashboard.css
 
 INSTALL:
@@ -31,9 +31,20 @@ IMPORTANT:
 - The initial map center is an approximate USTP CDO campus area. Real building and node
   markers use the latitude/longitude fields returned by Django.
 - This is frontend navigation, not security. Enforce role permissions in Django REST Framework.
-- Student-specific reports and responder GPS tracking are not implemented because the
-  current model/API described in the project does not yet provide ownership/assignment
-  or responder location endpoints.
+- Pages per role (js/auth.js sends each role to its own home page):
+    main_admin        admin-dashboard.html      accounts, devices, audit log
+    safety_admin      safety-dashboard.html     (+ verification.html to verify/dispatch)
+    drrm_admin        drrm-dashboard.html
+    university_admin  university-dashboard.html
+    responder         responder-dashboard.html  assigned incidents, GPS, directions
+    student           student-dashboard.html    own alerts, safety information
+- Accounts are created in the Django admin (/admin/ on the API server).
+  Responders: role "Security Team". Students: role "Student" plus their
+  student number, which must match the student number on their wearable.
+- Dispatching requires choosing a responder. A responder sees only the
+  incidents assigned to them; a student only alerts from their own wearable.
+- Campus emergency numbers for the student page go in js/config.js
+  (EMERGENCY_CONTACTS). Add only numbers confirmed by the Safety Office.
 - Do not expose Django SECRET_KEY or other server secrets in frontend files.
 
 CAMPUS MAP (js/map.js)

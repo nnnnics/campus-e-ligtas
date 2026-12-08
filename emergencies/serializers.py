@@ -1,9 +1,9 @@
 import secrets
-from datetime import timedelta
+from decimal import Decimal
 
-from django.utils import timezone
 from rest_framework import serializers
 
+from . import device_presence
 from .campus_buildings import find_building
 from .models import (
     Building,
@@ -15,7 +15,7 @@ from .models import (
 )
 
 # A node that has not reported for this long is shown as offline
-NODE_TIMEOUT_SECONDS = 120
+NODE_TIMEOUT_SECONDS = device_presence.NODE_TIMEOUT_SECONDS
 
 
 # ---------------------------------------------------------------
@@ -35,10 +35,22 @@ class NodeSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
 
+        # Most 5-second reports are not saved (see device_presence.py):
+        # show the newest report the server has in memory
+        state = device_presence.live(instance.node_id)
+        if state and (instance.last_update is None or state[0] > instance.last_update):
+            seen_at, latitude, longitude = state
+            data["last_update"] = self.fields["last_update"].to_representation(seen_at)
+            if latitude is not None:
+                data["latitude"] = self.fields["latitude"].to_representation(
+                    Decimal(str(latitude))
+                )
+                data["longitude"] = self.fields["longitude"].to_representation(
+                    Decimal(str(longitude))
+                )
+
         # No report for 2 minutes means the device is not connected
-        limit = timezone.now() - timedelta(seconds=NODE_TIMEOUT_SECONDS)
-        if instance.connection == "online" and instance.last_update < limit:
-            data["connection"] = "offline"
+        data["connection"] = "online" if device_presence.is_online(instance) else "offline"
 
         return data
 
@@ -69,6 +81,7 @@ class IncidentSerializer(serializers.ModelSerializer):
     verified_by_name = serializers.SerializerMethodField()
     drrm_confirmed_by_name = serializers.SerializerMethodField()
     dispatched_by_name = serializers.SerializerMethodField()
+    assigned_to_name = serializers.SerializerMethodField()
     logs = IncidentLogSerializer(many=True, read_only=True)
 
     class Meta:
@@ -86,6 +99,7 @@ class IncidentSerializer(serializers.ModelSerializer):
             "drrm_confirmed_at",
             "dispatched_by",
             "dispatched_at",
+            "assigned_to",
             "response_unit",
             "resolved_at",
             "created_at",
@@ -121,6 +135,11 @@ class IncidentSerializer(serializers.ModelSerializer):
 
     def get_dispatched_by_name(self, obj):
         return obj.dispatched_by.username if obj.dispatched_by else None
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return None
+        return obj.assigned_to.get_full_name() or obj.assigned_to.username
 
 
 class DeviceAlertSerializer(serializers.Serializer):
@@ -164,7 +183,10 @@ class DeviceAlertSerializer(serializers.Serializer):
 
         # If the GPS had no fix, use the device's last known location
         if latitude is None or longitude is None:
-            latitude, longitude = node.latitude, node.longitude
+            latitude, longitude = (
+                device_presence.position(node.node_id)
+                or (node.latitude, node.longitude)
+            )
 
         incident = Incident.objects.create(
             node=node,

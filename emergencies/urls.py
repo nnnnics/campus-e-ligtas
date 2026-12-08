@@ -1,5 +1,11 @@
 from django.urls import path
-from .views import ResponderLocationView, DeviceAlertView, DeviceStatusView
+from .views import (
+    AuditLogView,
+    DeviceAlertView,
+    DeviceStatusView,
+    ResponderListView,
+    ResponderLocationView,
+)
 
 urlpatterns = [
     path(
@@ -7,6 +13,8 @@ urlpatterns = [
         ResponderLocationView.as_view(),
         name="responder-location"
     ),
+    path("responders/", ResponderListView.as_view(), name="responders"),
+    path("audit-log/", AuditLogView.as_view(), name="audit-log"),
     path(
         "device/alert/",
         DeviceAlertView.as_view(),

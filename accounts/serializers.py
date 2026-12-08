@@ -26,6 +26,7 @@ class UserSerializer(serializers.ModelSerializer):
             'role',
             'status',
             'phone',
+            'student_number',
             'created_at'
         ]
         read_only_fields = ['id', 'created_at']

@@ -147,6 +147,12 @@ AUTH_USER_MODEL = "accounts.User"
 # uses it to find which building an SOS came from (emergencies/geo.py).
 CAMPUS_BUILDINGS_GEOJSON = BASE_DIR / "Campus Eligtas" / "data" / "campus_buildings.geojson"
 
+# Device status reports (every 5 s) are kept in memory and saved only when the
+# device moved this many meters, plus a heartbeat save every so many seconds.
+# Keep the heartbeat above 300 s so the Neon database can suspend between saves.
+DEVICE_MOVE_WRITE_M = float(os.environ.get('DEVICE_MOVE_WRITE_M', '10'))
+DEVICE_HEARTBEAT_SECONDS = int(os.environ.get('DEVICE_HEARTBEAT_SECONDS', '600'))
+
 
 # Django Channels - Notification Layer
 CHANNEL_LAYERS = {
