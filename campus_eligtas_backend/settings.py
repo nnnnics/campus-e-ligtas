@@ -70,13 +70,28 @@ WSGI_APPLICATION = 'campus_eligtas_backend.wsgi.application'
 ASGI_APPLICATION = 'campus_eligtas_backend.asgi.application'
 
 # Database
-# Uses Render's PostgreSQL when DATABASE_URL is set, SQLite on your computer.
+# Production: Neon Postgres, from the DATABASE_URL environment variable on Render
+# (Neon's *pooled* connection string, with sslmode=require). Never put it in the repo.
+# On your computer, without DATABASE_URL: SQLite.
+#
+# Neon's free tier suspends the database after a few idle minutes, which drops
+# open connections. So connections are not kept between requests by default
+# (DB_CONN_MAX_AGE=0), and a kept connection is checked before it is reused.
+DATABASE_URL = os.environ.get('DATABASE_URL', '')
+
 DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
+        conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '0')),
+        conn_health_checks=True,
+        ssl_require=DATABASE_URL.startswith(('postgres://', 'postgresql://')),
     )
 }
+
+# Neon's pooled connection (host name contains "-pooler") runs PgBouncer in
+# transaction mode, which does not support Postgres server-side cursors.
+if '-pooler.' in DATABASE_URL:
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
