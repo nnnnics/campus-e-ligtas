@@ -82,7 +82,8 @@ default branch, so merge this work into `main` first.
    `CSRF_TRUSTED_ORIGINS`, `DB_CONN_MAX_AGE=0`, and the device report
    settings (see "Device reports and the database" below).
 4. Click **Apply**. The API's build installs the requirements, collects the
-   admin's static files, runs `migrate` and `sync_buildings`. Then it starts
+   admin's static files, runs `migrate`, `sync_buildings` and
+   `seed_accounts --keep-others`. Then it starts
    with Daphne and Render checks `/health/`. Later pushes to `main` redeploy
    both services automatically.
 5. **Check the two addresses** on each service's page. If Render added a
@@ -101,31 +102,35 @@ The web pages pick the server by themselves (`Campus Eligtas/js/config.js`):
 opened from the Render site they use `https://` and `wss://` on the API;
 opened from your computer they use `http://127.0.0.1:8000`.
 
-### 3. First-time setup of the new database (your terminal, once)
+### 3. The default accounts and your admin login
 
-The build command already runs `migrate` and `sync_buildings`. The default
-accounts, and a Django admin login for you, are created once from your own
-computer with the **direct** connection string. In PowerShell, from the
-repo folder:
+Every deploy runs `seed_accounts --keep-others`: it creates or updates the 3
+default accounts with the passwords saved on the API's **Environment** page
+and leaves every other account alone. The usernames are:
+
+| Username | Role | Password setting on Render |
+|---|---|---|
+| `Safetyofficeadmin` | Safety Office admin | `SAFETY_ADMIN_PASSWORD` |
+| `DRRMadmin` | DRRM admin | `DRRM_ADMIN_PASSWORD` |
+| `ustpadmin` | University admin | `USTP_ADMIN_PASSWORD` |
+
+Usernames are case-sensitive. A password must be 10+ characters, or that
+account is skipped (the build log says so). To change one, edit the setting
+on Render and redeploy; a password changed elsewhere is reset to the Render
+value on the next deploy.
+
+The Django admin login (a superuser) is created once from your own computer
+with the **direct** connection string. In PowerShell, from the repo folder:
 
 ```
 $env:DATABASE_URL = "<Neon direct connection string>"
-$env:SAFETY_ADMIN_PASSWORD = "<same as on Render>"
-$env:DRRM_ADMIN_PASSWORD = "<same as on Render>"
-$env:USTP_ADMIN_PASSWORD = "<same as on Render>"
-python manage.py migrate
-python manage.py sync_buildings
-python manage.py seed_accounts
 python manage.py createsuperuser
-Remove-Item Env:DATABASE_URL, Env:SAFETY_ADMIN_PASSWORD, Env:DRRM_ADMIN_PASSWORD, Env:USTP_ADMIN_PASSWORD
+Remove-Item Env:DATABASE_URL
 ```
 
-`createsuperuser` asks for a username and password: this is the login for
-the Django admin (see "Creating accounts" below).
-
-Do **not** add `seed_accounts` to the build command: it deactivates every
-account except the 3 defaults (and superusers), so running it on each
-deploy would switch off accounts created later.
+Without `DATABASE_URL` set in that same window, Django uses the local SQLite
+file instead of Neon. Run plain `python manage.py seed_accounts` (without
+`--keep-others`) only if you want to switch off every other admin account.
 
 ### 4. Check the deploy
 

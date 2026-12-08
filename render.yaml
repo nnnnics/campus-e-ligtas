@@ -23,7 +23,8 @@ services:
       pip install -r requirements.txt &&
       python manage.py collectstatic --noinput &&
       python manage.py migrate --noinput &&
-      python manage.py sync_buildings
+      python manage.py sync_buildings &&
+      python manage.py seed_accounts --keep-others
     startCommand: daphne -b 0.0.0.0 -p $PORT --proxy-headers campus_eligtas_backend.asgi:application
     healthCheckPath: /health/
     envVars:
