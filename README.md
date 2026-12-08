@@ -17,7 +17,7 @@ Both Render services are defined in `render.yaml` (a Render Blueprint):
 
 | Service | What | Address |
 |---------|------|---------|
-| `campus-eligtas-api` | Django API + websockets (Daphne) | https://campus-eligtas-api.onrender.com |
+| `campus-eligtas-api` | Django API + websockets (Daphne) | https://campus-eligtas-api-ex5j.onrender.com |
 | `campus-eligtas-web` | the `Campus Eligtas/` pages | https://campus-eligtas-web.onrender.com |
 
 ## Run it on your computer
@@ -129,7 +129,7 @@ deploy would switch off accounts created later.
 
 ### 4. Check the deploy
 
-- [ ] https://campus-eligtas-api.onrender.com/health/ shows `{"status": "ok"}`.
+- [ ] https://campus-eligtas-api-ex5j.onrender.com/health/ shows `{"status": "ok"}`.
 - [ ] https://campus-eligtas-web.onrender.com/ opens the login page.
 - [ ] Log in with each account and check it lands on its own page, and the
       sidebar links open (no "Not Found"):
@@ -142,7 +142,7 @@ deploy would switch off accounts created later.
 
       ```
       $body = @{ node_id = "ELN-001"; device_key = "<device key>"; trigger_type = "Medical"; level = 1; latitude = 8.4857; longitude = 124.6567 } | ConvertTo-Json
-      Invoke-RestMethod -Method Post -Uri https://campus-eligtas-api.onrender.com/api/device/alert/ -ContentType "application/json" -Body $body
+      Invoke-RestMethod -Method Post -Uri https://campus-eligtas-api-ex5j.onrender.com/api/device/alert/ -ContentType "application/json" -Body $body
       ```
 
       It answers `id` and `status: pending`. Within a few seconds the red
@@ -154,7 +154,7 @@ deploy would switch off accounts created later.
 ### 5. Point the wearables at the new server
 
 In the ESP32 firmware, set the server address to
-`https://campus-eligtas-api.onrender.com` (or the address Render gave the
+`https://campus-eligtas-api-ex5j.onrender.com` (or the address Render gave the
 API). The paths and messages do not change: `/api/device/alert/` and
 `/api/device/status/`, same fields, same answers. The address is `https://`:
 if the firmware used plain `http://` before, it needs an HTTPS client
@@ -221,7 +221,7 @@ When no wearable is on (nights, weekends), the API sleeps, and the first SOS
 after that waits about a minute. To avoid this, a free uptime monitor can
 call the health check every 5 minutes, for example UptimeRobot's free plan
 (https://uptimerobot.com): New monitor > HTTP(s) >
-`https://campus-eligtas-api.onrender.com/health/` > every 5 minutes. This is
+`https://campus-eligtas-api-ex5j.onrender.com/health/` > every 5 minutes. This is
 set up on the monitor's website, not in this repo.
 
 - `/health/` does not use the database, so the pings do not wake Neon.
@@ -262,7 +262,7 @@ Redis (`channels_redis`) for both.
 
 Only the 3 default accounts are created by `seed_accounts`. Everyone else
 (main admins, responders, students) is added in the Django admin:
-https://campus-eligtas-api.onrender.com/admin/ (log in with the superuser
+https://campus-eligtas-api-ex5j.onrender.com/admin/ (log in with the superuser
 from step 3).
 
 **Add a person**

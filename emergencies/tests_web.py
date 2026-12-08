@@ -60,3 +60,13 @@ class WebPageCspTests(SimpleTestCase):
             blocked += [f"{page.name}: style {url}" for url in parser.styles if not allowed(url, csp["style-src"])]
             blocked += [f"{page.name}: script {url}" for url in parser.scripts if not allowed(url, csp["script-src"])]
         self.assertEqual(blocked, [])
+
+    def test_pages_may_reach_the_production_api(self):
+        config = (WEB_DIR / "js" / "config.js").read_text(encoding="utf-8")
+        api = re.search(r'production:\s*"(https://[^"]+)"', config).group(1)
+        host = urlsplit(api).hostname
+        connect = csp_sources()["connect-src"]
+        self.assertIn(f"https://{host}", connect)
+        self.assertIn(f"wss://{host}", connect)
+        api_env = RENDER_YAML.read_text(encoding="utf-8")
+        self.assertRegex(api_env, rf"key: ALLOWED_HOSTS\s+value: {re.escape(host)}\b")
