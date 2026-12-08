@@ -128,6 +128,10 @@ REST_FRAMEWORK = {
 
 AUTH_USER_MODEL = "accounts.User"
 
+# Campus building outlines. The web map draws this same file, and the backend
+# uses it to find which building an SOS came from (emergencies/geo.py).
+CAMPUS_BUILDINGS_GEOJSON = BASE_DIR / "Campus Eligtas" / "data" / "campus_buildings.geojson"
+
 
 # Django Channels - Notification Layer
 CHANNEL_LAYERS = {
