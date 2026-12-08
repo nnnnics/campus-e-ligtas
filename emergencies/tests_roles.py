@@ -296,3 +296,24 @@ class WebsocketAccessTests(Fixtures, TransactionTestCase):
             await safety.disconnect()
             await responder.disconnect()
         async_to_sync(run)()
+
+
+class MeEndpointTests(Fixtures, TestCase):
+    def setUp(self):
+        self.make_world()
+
+    def test_student_sees_linked_wearable(self):
+        data = client_for(self.student).get("/api/accounts/me/").json()
+        self.assertEqual(data["role"], "student")
+        self.assertEqual([d["node_id"] for d in data["devices"]], ["ELN-001"])
+
+    def test_student_without_number_has_no_devices(self):
+        data = client_for(self.no_number_student).get("/api/accounts/me/").json()
+        self.assertEqual(data["devices"], [])
+
+    def test_staff_has_no_device_list(self):
+        data = client_for(self.safety).get("/api/accounts/me/").json()
+        self.assertNotIn("devices", data)
+
+    def test_needs_login(self):
+        self.assertEqual(APIClient().get("/api/accounts/me/").status_code, 401)

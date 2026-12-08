@@ -18,6 +18,7 @@
 //   campusMap.setIncidents(incidents);   // from /api/incidents/ (active ones get live markers)
 //   campusMap.moveDevice(location);      // websocket "device_location" message
 //   campusMap.setResponders(responders); // live responder positions
+//   campusMap.setRoute([[lat, lng], ...]);  // walking route line (null clears it)
 //   campusMap.recenter();
 //
 // Needs leaflet.js + leaflet.css on the page. MapLibre and leaflet.heat load
@@ -84,6 +85,7 @@
     earthquake: "#EA580C",
     node: "#10B981",
     responder: "#2563EB",
+    route: "#1D4ED8",
     building: "#B91C1C",
     exit: "#047857",
     assembly: "#15803D",
@@ -354,6 +356,7 @@
     const sosMarkers = new Map();
     let heatLayer = null;
     let heatPoints = [];
+    const routeLayer = L.layerGroup().addTo(map);
 
     function recenter(animate) {
       map.invalidateSize();
@@ -567,6 +570,14 @@
         if (heatLayer) heatLayer.setLatLngs(points);
       },
 
+      setRoute(points) {
+        routeLayer.clearLayers();
+        if (!points || points.length < 2) return;
+        L.polyline(points, {
+          color: COLORS.route, weight: 5, opacity: 0.85, dashArray: "8 8", interactive: false
+        }).addTo(routeLayer);
+      },
+
       setLayerVisible(key, visible) {
         const group = groups[key];
 
@@ -738,6 +749,13 @@
           paint: { "text-color": "#7F1D1D", "text-halo-color": "#fff", "text-halo-width": 1.5 }
         });
 
+        map.addSource("route", { type: "geojson", data: empty });
+        map.addLayer({
+          id: "route", type: "line", source: "route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": COLORS.route, "line-width": 5, "line-dasharray": [1.5, 1.5] }
+        });
+
         map.addSource("exits", { type: "geojson", data: empty });
         map.addLayer({
           id: "exits", type: "circle", source: "exits",
@@ -886,6 +904,17 @@
           });
         },
 
+        setRoute(points) {
+          whenReady(() => map.getSource("route").setData(
+            points && points.length >= 2
+              ? {
+                type: "Feature", properties: {},
+                geometry: { type: "LineString", coordinates: points.map(p => [p[1], p[0]]) }
+              }
+              : { type: "FeatureCollection", features: [] }
+          ));
+        },
+
         setHeat(points) {
           whenReady(() => map.getSource("heat").setData({
             type: "FeatureCollection",
@@ -972,7 +1001,8 @@
       responders: [],
       incidents: [],
       liveMoves: new Map(),    // node_id -> {lat, lng, at, incidentId}
-      heat: []
+      heat: [],
+      route: null
     };
 
     let engine = null;
@@ -1068,6 +1098,7 @@
       engine.setResponders(state.responders);
       engine.setSos(sosList());
       engine.setHeat(state.heat);
+      engine.setRoute(state.route);
       LAYERS.forEach(([key]) => engine.setLayerVisible(key, layerOn[key]));
     }
 
@@ -1338,6 +1369,14 @@
           .map(r => Object.assign({}, r, { lat: Number(r.latitude), lng: Number(r.longitude) }));
         if (engine) engine.setResponders(state.responders);
         ctx.changed();
+      },
+
+      // A walking route as [[lat, lng], ...] (null or [] removes it)
+      setRoute(points) {
+        state.route = Array.isArray(points)
+          ? points.filter(p => validCoordinate(p[0], p[1])).map(p => [Number(p[0]), Number(p[1])])
+          : null;
+        if (engine) engine.setRoute(state.route);
       },
 
       recenter() {
