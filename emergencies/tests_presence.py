@@ -241,3 +241,56 @@ class DevicePresenceTests(TestCase):
         node = Node.objects.create(node_id="ELN-404")
         response = self.status(node_id="ELN-404", key=node.device_key)
         self.assertEqual(response.status_code, 200)
+
+
+class DeploymentTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        device_presence.reset()
+
+    def test_health_check_does_not_touch_the_database(self):
+        with self.assertNumQueries(0):
+            response = self.client.get("/health/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertEqual(self.client.head("/health/").status_code, 200)
+        self.assertEqual(self.client.post("/health/").status_code, 405)
+
+    def test_device_limit_is_per_wearable_not_per_campus_address(self):
+        from rest_framework.test import APIRequestFactory
+        from rest_framework.request import Request
+        from rest_framework.parsers import JSONParser
+        from .views import DeviceThrottle
+
+        factory = APIRequestFactory()
+
+        def key(node_id):
+            raw = factory.post(
+                "/api/device/status/", {"node_id": node_id}, format="json",
+                REMOTE_ADDR="203.0.113.7",
+            )
+            return DeviceThrottle().get_cache_key(Request(raw, parsers=[JSONParser()]), None)
+
+        self.assertNotEqual(key("ELN-001"), key("ELN-002"))
+        self.assertEqual(key("ELN-001"), key("ELN-001"))
+
+    def test_admin_can_register_a_wearable_for_a_student(self):
+        admin_user = User.objects.create_superuser("root", password=None)
+        self.client.force_login(admin_user)
+
+        response = self.client.post("/admin/emergencies/node/add/", {
+            "node_id": "ELN-050",
+            "status": "normal",
+            "sensors": "[]",
+            "student_name": "Juan Dela Cruz",
+            "student_number": " 2021-00050 ",
+            "year_level": "", "section": "", "guardian_name": "", "guardian_number": "",
+        })
+
+        self.assertEqual(response.status_code, 302, response.content[:2000])
+        node = Node.objects.get(pk="ELN-050")
+        self.assertEqual(node.student_number, "2021-00050")
+        self.assertEqual(len(node.device_key), 32)
+        page = self.client.get(f"/admin/emergencies/node/{node.pk}/change/").content.decode()
+        self.assertIn(node.device_key, page)

@@ -11,7 +11,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from . import device_presence
@@ -193,9 +193,28 @@ def notify_device_location(node_id, incident, latitude, longitude):
         logger.exception("Could not send live device location")
 
 
-class DeviceThrottle(AnonRateThrottle):
+class DeviceThrottle(SimpleRateThrottle):
+    """Limit per wearable. The wearables on campus Wi-Fi share one public
+    address, so a limit per address would block them once enough are on."""
     scope = "device"
     rate = "120/min"
+
+    def get_cache_key(self, request, view):
+        try:
+            node_id = str(request.data.get("node_id", ""))[:40]
+        except Exception:
+            node_id = ""
+        ident = f"{node_id}|{self.get_ident(request)}"
+        return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class DeviceNetworkThrottle(SimpleRateThrottle):
+    """Limit per address, high enough for every wearable on campus Wi-Fi."""
+    scope = "device_network"
+    rate = "6000/min"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
 # ---------------------------------------------------------------
@@ -498,7 +517,7 @@ class IncidentViewSet(viewsets.ReadOnlyModelViewSet):
 class DeviceAlertView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [DeviceThrottle]
+    throttle_classes = [DeviceThrottle, DeviceNetworkThrottle]
 
     def post(self, request):
         serializer = DeviceAlertSerializer(data=request.data)
@@ -545,7 +564,7 @@ class DeviceStatusView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [DeviceThrottle]
+    throttle_classes = [DeviceThrottle, DeviceNetworkThrottle]
 
     def post(self, request):
         device = device_presence.authenticate(
