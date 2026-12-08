@@ -22,19 +22,24 @@ Both Render services are defined in `render.yaml` (a Render Blueprint):
 
 ## Run it on your computer
 
+The backend always uses the Neon database, also on your computer. Copy
+`.env.example` to `.env` (next to `manage.py`) and put your Neon connection
+string in it. Git ignores `.env`; never commit it. Then:
+
 ```
 pip install -r requirements.txt
-python manage.py migrate
-python manage.py sync_buildings
 python manage.py runserver 127.0.0.1:8000
 ```
 
-Without `DATABASE_URL` the backend uses a local SQLite file (`db.sqlite3`).
+Without a `DATABASE_URL`, Django stops with a message saying so. Your
+computer and Render share the same database, so what you change locally is
+live. Render's deploys already run `migrate` and `sync_buildings`.
 Open the dashboards from `http://localhost:5500` (for example VS Code Live
 Server on the `Campus Eligtas` folder). They talk to `http://127.0.0.1:8000`
 automatically (see `Campus Eligtas/js/config.js`).
 
-Run the tests with `python manage.py test`.
+Run the tests with `python manage.py test`. They use a throwaway in-memory
+database and never touch Neon.
 
 ## Deploy: database on Neon, servers on Render
 
@@ -119,17 +124,14 @@ account is skipped (the build log says so). To change one, edit the setting
 on Render and redeploy; a password changed elsewhere is reset to the Render
 value on the next deploy.
 
-The Django admin login (a superuser) is created once from your own computer
-with the **direct** connection string. In PowerShell, from the repo folder:
+The Django admin login (a superuser) is created once from your own computer,
+with `.env` set up as in "Run it on your computer":
 
 ```
-$env:DATABASE_URL = "<Neon direct connection string>"
 python manage.py createsuperuser
-Remove-Item Env:DATABASE_URL
 ```
 
-Without `DATABASE_URL` set in that same window, Django uses the local SQLite
-file instead of Neon. Run plain `python manage.py seed_accounts` (without
+Run plain `python manage.py seed_accounts` (without
 `--keep-others`) only if you want to switch off every other admin account.
 
 ### 4. Check the deploy

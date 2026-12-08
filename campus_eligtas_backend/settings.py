@@ -3,12 +3,32 @@ Django settings for campus_eligtas_backend project.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def load_env_file(path):
+    """Read KEY=VALUE lines from a local .env file (never committed; see .env.example).
+    A variable already set in the environment (as on Render) is never replaced."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ.setdefault(key.strip(), value)
+
+
+load_env_file(Path(os.environ.get("ENV_FILE", BASE_DIR / ".env")))
 
 
 def env_list(name, default=''):
@@ -92,19 +112,28 @@ WSGI_APPLICATION = 'campus_eligtas_backend.wsgi.application'
 # Django Channels
 ASGI_APPLICATION = 'campus_eligtas_backend.asgi.application'
 
-# Database
-# Production: Neon Postgres, from the DATABASE_URL environment variable on Render
-# (Neon's *pooled* connection string, with sslmode=require). Never put it in the repo.
-# On your computer, without DATABASE_URL: SQLite.
+# Database: Neon Postgres, everywhere.
+# On Render: the DATABASE_URL environment variable (Neon's *pooled* string).
+# On your computer: DATABASE_URL in the .env file next to manage.py.
+# Never put it in the repo. "manage.py test" alone uses a throwaway in-memory
+# database, so tests never touch the real data.
 #
 # Neon's free tier suspends the database after a few idle minutes, which drops
 # open connections. So connections are not kept between requests by default
 # (DB_CONN_MAX_AGE=0), and a kept connection is checked before it is reused.
-DATABASE_URL = os.environ.get('DATABASE_URL', '')
+RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
+DATABASE_URL = 'sqlite://:memory:' if RUNNING_TESTS else os.environ.get('DATABASE_URL', '')
+
+if not DATABASE_URL:
+    raise ImproperlyConfigured(
+        'No database configured. Put DATABASE_URL=<your Neon connection string> '
+        'in the .env file next to manage.py (see .env.example), or set it in the '
+        'environment (on Render: the API service > Environment).'
+    )
 
 DATABASES = {
-    'default': dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+    'default': dj_database_url.parse(
+        DATABASE_URL,
         conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '0')),
         conn_health_checks=True,
         ssl_require=DATABASE_URL.startswith(('postgres://', 'postgresql://')),

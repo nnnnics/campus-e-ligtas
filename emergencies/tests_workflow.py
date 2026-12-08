@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from asgiref.sync import async_to_sync
@@ -285,6 +286,67 @@ class WorkflowTests(TestCase):
 # ---------------------------------------------------------------
 # HTTPS on Render
 # ---------------------------------------------------------------
+NO_ENV_FILE = str(Path(settings.BASE_DIR) / "no-such-dir" / ".env")
+
+
+def run_settings(env, expression="s.DATABASES['default']"):
+    """Load the real settings in a new process and print one value as JSON."""
+    script = (
+        "import json, django, os;"
+        "os.environ['DJANGO_SETTINGS_MODULE']='campus_eligtas_backend.settings';"
+        "django.setup();"
+        "from django.conf import settings as s;"
+        f"print(json.dumps({expression}, default=str))"
+    )
+    clean = {k: v for k, v in os.environ.items()
+             if k not in ("RENDER", "DATABASE_URL", "ENV_FILE", "SECRET_KEY")}
+    clean.update(env)
+    return subprocess.run(
+        [sys.executable, "-c", script], env=clean, capture_output=True, text=True,
+        cwd=Path(settings.BASE_DIR), timeout=60,
+    )
+
+
+class DatabaseSettingsTests(SimpleTestCase):
+    """The app runs on Neon (Postgres) only; tests use a throwaway database."""
+
+    def env_file(self, *lines):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / ".env"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def test_without_a_database_url_the_app_does_not_start(self):
+        result = run_settings({"ENV_FILE": NO_ENV_FILE})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DATABASE_URL", result.stderr)
+        self.assertNotIn("sqlite", result.stdout)
+
+    def test_database_url_is_read_from_the_env_file(self):
+        env_file = self.env_file(
+            "# local settings",
+            'DATABASE_URL="postgresql://u:p@ep-x-pooler.example.neon.tech/neondb?sslmode=require"',
+        )
+        result = run_settings({"ENV_FILE": str(env_file)})
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        db = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(db["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(db["HOST"], "ep-x-pooler.example.neon.tech")
+        self.assertEqual(db["OPTIONS"]["sslmode"], "require")
+        self.assertTrue(db["DISABLE_SERVER_SIDE_CURSORS"])
+
+    def test_environment_variable_wins_over_the_env_file(self):
+        env_file = self.env_file("DATABASE_URL=postgresql://u:p@from-file.example/db")
+        result = run_settings({"ENV_FILE": str(env_file),
+                               "DATABASE_URL": "postgresql://u:p@from-env.example/db"})
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])["HOST"], "from-env.example")
+
+    def test_the_test_suite_never_uses_the_real_database(self):
+        self.assertEqual(settings.DATABASES["default"]["ENGINE"], "django.db.backends.sqlite3")
+
+
 class RenderHttpsSettingsTests(SimpleTestCase):
     """Loads the real settings with Render's environment in a new process."""
 
@@ -302,6 +364,7 @@ class RenderHttpsSettingsTests(SimpleTestCase):
         clean = {k: v for k, v in os.environ.items()
                  if k not in ("RENDER", "DEBUG", "HTTPS_ONLY", "SECRET_KEY", "ALLOWED_HOSTS",
                               "RENDER_EXTERNAL_HOSTNAME", "CSRF_TRUSTED_ORIGINS", "DATABASE_URL")}
+        clean.update(ENV_FILE=NO_ENV_FILE, DATABASE_URL="sqlite://:memory:")
         clean.update(env)
         result = subprocess.run(
             [sys.executable, "-c", script], env=clean, capture_output=True, text=True,
@@ -334,7 +397,7 @@ class RenderHttpsSettingsTests(SimpleTestCase):
 
     def test_render_without_secret_key_does_not_start(self):
         clean = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
-        clean["RENDER"] = "true"
+        clean.update(RENDER="true", ENV_FILE=NO_ENV_FILE, DATABASE_URL="sqlite://:memory:")
         result = subprocess.run(
             [sys.executable, "-c",
              "import os, django; os.environ['DJANGO_SETTINGS_MODULE']="
