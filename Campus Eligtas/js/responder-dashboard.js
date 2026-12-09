@@ -5,7 +5,7 @@
   "use strict";
 
   const U = window.EligtasUtil;
-  const REFRESH_MS = 20000;
+  const REFRESH_MS = 20000;          // only while the live connection is down
   const GPS_SEND_MS = 10000;          // send my position at most this often
   const ROUTE_REFRESH_MS = 30000;     // ask for a new walking route at most this often
   const ROUTE_MOVE_M = 15;            // ...or when I or the device moved this far
@@ -366,7 +366,7 @@
     });
     window.Eligtas.onLogout(() => { if (watchId !== null) stopGps(); });
 
-    window.EligtasLive.connect({
+    const live = window.EligtasLive.connect({
       onState: connected => U.setText("live-state", connected ? "Live" : "Reconnecting..."),
       onMessage: message => {
         if (message.type === "emergency_notification") {
@@ -385,7 +385,8 @@
     });
 
     load();
-    setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+    // Assignments and status changes arrive live; poll only while disconnected
+    window.EligtasLive.autoRefresh(load, live, { fastMs: REFRESH_MS });
   }
 
   start();

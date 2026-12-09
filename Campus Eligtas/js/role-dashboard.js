@@ -1,7 +1,9 @@
-// js/role-dashboard.js  (version 12)
+// js/role-dashboard.js  (version 13)
 // Used by safety-dashboard.html, drrm-dashboard.html and university-dashboard.html.
 // Counts, incident table, live notifications and responder GPS for the dashboards.
 // The campus map itself is the shared module in js/map.js (EligtasMap).
+// While the live connection is up, a list is reloaded only when the server
+// says it changed (js/live.js); alerts sound and notify (js/alerts.js).
 (() => {
   "use strict";
 
@@ -16,14 +18,21 @@
     responders: API_BASE + "/api/responder-location/"
   };
 
-  const WS_URL = CONFIG.WS_URL;
-
-  const REFRESH_MS = 15000;      // dashboard refresh
   const GPS_UPDATE_MS = 10000;
+  // A wearable is announced at least once a minute while it reports
+  // (server: device_presence.ANNOUNCE_SECONDS); silent longer -> offline
+  const NODE_OFFLINE_MS = 150000;
   const RESPONDER_STALE_MS = 60000;
   const FINAL_STATUSES = ["resolved", "false_alarm"];
 
   const dashboard = document.body.dataset.dashboard; // safety | drrm | university
+
+  // Statuses that wait for this dashboard's role (count in title and menu)
+  const WAITING = {
+    safety: ["pending", "verified", "drrm_confirmed"],
+    drrm: ["escalated"],
+    university: []
+  };
 
   // ------------------------------------------------------------
   // Make sure js/auth.js (login check, role lock, token renewal) is loaded
@@ -319,70 +328,132 @@
     }
   }
 
-  let loading = false;
+  // ------------------------------------------------------------
+  // Wearables: the list from the server, kept current by "node_seen"
+  // ------------------------------------------------------------
+  let nodeList = [];
 
-  async function loadDashboard() {
-    if (loading) return;
-    loading = true;
+  function isOnline(node) {
+    return String(node.connection).toLowerCase() === "online";
+  }
+
+  function showNodes() {
+    setText("node-count", nodeList.length);
+    setText("online-count", nodeList.filter(isOnline).length);
+    campusMap.setNodes(nodeList);
+  }
+
+  function nodeSeen(seen) {
+    if (!seen || !seen.node_id) return;
+    const node = nodeList.find(n => n.node_id === seen.node_id);
+    if (!node) return;   // a new wearable: its "nodes changed" message reloads the list
+    node.connection = "online";
+    node.last_update = seen.last_update;
+    if (validCoordinate(seen.latitude, seen.longitude)) {
+      node.latitude = seen.latitude;
+      node.longitude = seen.longitude;
+    }
+    showNodes();
+    updateMapMessage();
+  }
+
+  // No announcement for a while: the wearable stopped reporting
+  function expireNodes() {
+    const limit = Date.now() - NODE_OFFLINE_MS;
+    let changed = false;
+    nodeList.forEach(node => {
+      const seen = new Date(node.last_update).getTime();
+      if (isOnline(node) && Number.isFinite(seen) && seen < limit) {
+        node.connection = "offline";
+        changed = true;
+      }
+    });
+    if (changed) {
+      showNodes();
+      updateMapMessage();
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Loading: everything, or only the lists that changed
+  // ------------------------------------------------------------
+  const ALL_PARTS = ["buildings", "nodes", "incidents", "responders"];
+  let loading = null;
+  let queued = new Set();
+
+  async function loadDashboard(parts) {
+    (parts || ALL_PARTS).forEach(part => queued.add(part));
+    if (loading) return loading;   // the running load picks up the queue next
+
+    loading = (async () => {
+      while (queued.size > 0) {
+        const wanted = [...queued];
+        queued = new Set();
+        await loadParts(wanted);
+      }
+    })();
 
     try {
-      const [buildings, nodes, incidents, responders] = await Promise.all([
-        fetchList(API.buildings),
-        fetchList(API.nodes),
-        fetchList(API.incidents),
-        fetchList(API.responders)
-      ]);
+      await loading;
+    } finally {
+      loading = null;
+    }
+  }
 
-      const failed = [];
+  async function loadParts(wanted) {
+    const results = {};
+    await Promise.all(wanted.map(async part => {
+      results[part] = await fetchList(API[part]);
+    }));
+    const { buildings, nodes, incidents, responders } = results;
 
-      if (buildings.ok) {
-        setText("building-count", buildings.items.length);
-      } else {
-        failed.push("buildings");
-      }
+    const failed = [];
 
+    if (buildings) {
+      if (buildings.ok) setText("building-count", buildings.items.length);
+      else failed.push("buildings");
+    }
+
+    if (nodes) {
       if (nodes.ok) {
-        setText("node-count", nodes.items.length);
-        setText(
-          "online-count",
-          nodes.items.filter(n => String(n.connection).toLowerCase() === "online").length
-        );
-        campusMap.setNodes(nodes.items);
+        nodeList = nodes.items;
+        showNodes();
       } else {
         failed.push("nodes");
       }
+    }
 
+    if (incidents) {
       if (incidents.ok) {
         updateCounts(incidents.items);
         renderIncidentTable(incidents.items);
         campusMap.setIncidents(incidents.items);
+        window.EligtasAlerts.setCount(
+          incidents.items.filter(i => WAITING[dashboard].includes(i.status)).length
+        );
       } else {
         failed.push("incidents");
       }
+    }
 
-      if (responders.ok) {
-        renderResponders(responders.items);
-      } else {
-        failed.push("personnel locations");
-      }
+    if (responders) {
+      if (responders.ok) renderResponders(responders.items);
+      else failed.push("personnel locations");
+    }
 
-      updateMapMessage();
+    updateMapMessage();
 
-      const allUnreachable = [buildings, nodes, incidents, responders]
-        .every(part => part.status === 0);
+    const allUnreachable = Object.values(results).every(part => part.status === 0);
 
-      if (allUnreachable) {
-        showMessage("Could not reach the server. It may be waking up. Retrying automatically...");
-      } else if (failed.length > 0) {
-        showMessage(
-          "Some data could not be loaded (" + failed.join(", ") +
-          "). Retrying automatically..."
-        );
-      } else {
-        showMessage("");
-      }
-    } finally {
-      loading = false;
+    if (allUnreachable) {
+      showMessage("Could not reach the server. It may be waking up. Retrying automatically...");
+    } else if (failed.length > 0) {
+      showMessage(
+        "Some data could not be loaded (" + failed.join(", ") +
+        "). Retrying automatically..."
+      );
+    } else {
+      showMessage("");
     }
   }
 
@@ -562,70 +633,46 @@
   }
 
   // ------------------------------------------------------------
-  // Live notifications (instant refresh when another role acts)
+  // Live updates (js/live.js reconnects by itself)
   // ------------------------------------------------------------
-  let liveRetries = 0;
+  let changedParts = new Set();
+  const loadChanged = window.EligtasLive.debounce(() => {
+    const parts = [...changedParts];
+    changedParts = new Set();
+    loadDashboard(parts);
+  }, 800);
 
-  async function connectLive() {
-    let token;
+  function onLiveMessage(message) {
+    if (message.type === "emergency_notification") {
+      const emergency = message.emergency || {};
+      showAlert(emergency);
+      window.EligtasAlerts.alert(emergency);
 
-    try {
-      token = await window.Eligtas.ensureToken();
-    } catch (error) {
-      return;
-    }
-
-    let socket;
-
-    try {
-      socket = new WebSocket(WS_URL + "?token=" + encodeURIComponent(token));
-    } catch (error) {
-      return;
-    }
-
-    socket.onopen = () => {
-      liveRetries = 0;
-    };
-
-    socket.onmessage = event => {
-      try {
-        const message = JSON.parse(event.data);
-
-        if (message.type === "emergency_notification") {
-          const emergency = message.emergency || {};
-          showAlert(emergency);
-
-          // Show the SOS marker right away, then refresh everything
-          campusMap.upsertIncident({
-            id: emergency.id,
-            node: emergency.node_id,
-            building_name: emergency.building,
-            trigger_type: emergency.trigger_type,
-            level: emergency.level,
-            latitude: emergency.latitude,
-            longitude: emergency.longitude,
-            status: emergency.status,
-            created_at: emergency.created_at
-          });
-          loadDashboard();
-        } else if (message.type === "device_location") {
-          // A device with an open alert moved: move its marker
-          campusMap.moveDevice(message.location);
-        }
-      } catch (error) {
-        console.error("Bad live message", error);
+      // Show the SOS marker right away; the incident list reloads after
+      campusMap.upsertIncident({
+        id: emergency.id,
+        node: emergency.node_id,
+        building_name: emergency.building,
+        trigger_type: emergency.trigger_type,
+        level: emergency.level,
+        latitude: emergency.latitude,
+        longitude: emergency.longitude,
+        status: emergency.status,
+        created_at: emergency.created_at
+      });
+      changedParts.add("incidents");
+      loadChanged();
+    } else if (message.type === "data_changed") {
+      if (ALL_PARTS.includes(message.kind)) {
+        changedParts.add(message.kind);
+        loadChanged();
       }
-    };
-
-    socket.onclose = event => {
-      if (event.code === 4403) return; // this account may not connect
-
-      liveRetries += 1;
-
-      if (event.code === 4401 && liveRetries > 3) return;
-
-      setTimeout(connectLive, Math.min(30000, 2000 * liveRetries));
-    };
+    } else if (message.type === "node_seen") {
+      nodeSeen(message.node);
+    } else if (message.type === "device_location") {
+      // A device with an open alert moved: move its marker
+      campusMap.moveDevice(message.location);
+    }
   }
 
   // ------------------------------------------------------------
@@ -636,19 +683,16 @@
     setInterval(updateClock, 1000);
     initializeGpsControl();
 
+    const roleBadge = document.getElementById("role-badge");
+    if (roleBadge) window.EligtasAlerts.mount(roleBadge.closest("header > div:last-child"));
+
     if (!initializeMap()) return;
 
     loadDashboard();
 
-    setInterval(() => {
-      if (!document.hidden) loadDashboard();
-    }, REFRESH_MS);
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) loadDashboard();
-    });
-
-    connectLive();
+    const live = window.EligtasLive.connect({ onMessage: onLiveMessage });
+    window.EligtasLive.autoRefresh(() => loadDashboard(), live);
+    setInterval(expireNodes, 15000);
   }
 
   whenAuthReady(start);

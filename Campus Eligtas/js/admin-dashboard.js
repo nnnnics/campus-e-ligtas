@@ -3,7 +3,7 @@
   "use strict";
 
   const U = window.EligtasUtil;
-  const REFRESH_MS = 30000;
+  const REFRESH_MS = 30000;          // only while the live connection is down
 
   const ROLE_LABEL = {
     main_admin: "Main Admin",
@@ -130,7 +130,13 @@
     document.getElementById("audit-search").addEventListener("input", renderAudit);
 
     load();
-    setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+
+    // Reload when the server says accounts, devices or incidents changed
+    const reloadSoon = window.EligtasLive.debounce(load, 1000);
+    const live = window.EligtasLive.connect({
+      onMessage: message => { if (message.type === "data_changed") reloadSoon(); }
+    });
+    window.EligtasLive.autoRefresh(load, live, { fastMs: REFRESH_MS });
   }
 
   start();

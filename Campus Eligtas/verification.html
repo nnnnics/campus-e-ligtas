@@ -103,11 +103,51 @@
         </p>
       </div>
 
-      <span class="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-beige border border-brand-beige-border text-stone-700 shadow-sm">
-        <i class="fa-solid fa-building-user text-brand-red"></i>
-        <span id="role-badge">Safety Office Admin</span>
-      </span>
+      <div id="headerTools" class="flex flex-wrap items-center justify-end gap-2">
+        <span class="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-beige border border-brand-beige-border text-stone-700 shadow-sm">
+          <i class="fa-solid fa-building-user text-brand-red"></i>
+          <span id="role-badge">Safety Office Admin</span>
+        </span>
+      </div>
     </header>
+
+    <!-- FILTERS (apply to the alerts and to the history) -->
+    <section class="bg-white border border-brand-beige-border rounded-xl px-5 py-4 shadow-sm flex flex-wrap items-end gap-4"
+      aria-label="Filter incidents">
+      <label class="flex flex-col gap-1 text-xs font-semibold text-stone-600">
+        Status
+        <select id="filterStatus" class="min-w-[9.5rem] px-3 py-2 text-sm font-normal rounded-lg border border-brand-beige-border bg-brand-beige text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/40">
+          <option value="">All statuses</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-semibold text-stone-600">
+        Emergency type
+        <select id="filterType" class="min-w-[9.5rem] px-3 py-2 text-sm font-normal rounded-lg border border-brand-beige-border bg-brand-beige text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/40">
+          <option value="">All types</option>
+          <option value="Medical">Medical</option>
+          <option value="Earthquake">Earthquake</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-semibold text-stone-600">
+        Level
+        <select id="filterLevel" class="min-w-[9.5rem] px-3 py-2 text-sm font-normal rounded-lg border border-brand-beige-border bg-brand-beige text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/40">
+          <option value="">All levels</option>
+          <option value="1">Level 1</option>
+          <option value="2">Level 2</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-semibold text-stone-600">
+        Building
+        <select id="filterBuilding" class="min-w-[9.5rem] px-3 py-2 text-sm font-normal rounded-lg border border-brand-beige-border bg-brand-beige text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/40">
+          <option value="">All buildings</option>
+        </select>
+      </label>
+      <button id="filterClear" type="button"
+        class="text-xs text-brand-red hover:text-brand-red-dark font-semibold py-2">
+        <i class="fa-solid fa-filter-circle-xmark mr-1"></i> Clear filters
+      </button>
+      <p id="filterSummary" class="text-xs text-brand-muted ml-auto self-center" aria-live="polite"></p>
+    </section>
 
     <!-- ACTIVE EMERGENCIES -->
     <section class="bg-white border border-brand-beige-border rounded-xl shadow-sm overflow-hidden">
@@ -157,12 +197,13 @@
               <th class="px-5 py-3.5">Decision</th>
               <th class="px-5 py-3.5">Handled By</th>
               <th class="px-5 py-3.5">Response Unit</th>
+              <th class="px-5 py-3.5">Timeline</th>
             </tr>
           </thead>
 
           <tbody id="historyList" class="divide-y divide-brand-beige-border">
             <tr>
-              <td colspan="8" class="px-5 py-4 text-stone-500">
+              <td colspan="9" class="px-5 py-4 text-stone-500">
                 Loading verification history...
               </td>
             </tr>
@@ -204,6 +245,8 @@
   </div>
 
   <script src="js/auth.js"></script>
+  <script src="js/live.js?v=13"></script>
+  <script src="js/alerts.js?v=13"></script>
 
   <script>
     (() => {
@@ -213,9 +256,25 @@
       if (!window.Eligtas) return;
 
       const API_URL = window.ELIGTAS_CONFIG.API_BASE + "/api";
-      const WS_URL = window.ELIGTAS_CONFIG.WS_URL;
       const ROLE = window.Eligtas.role;
       const FINAL_STATUSES = ["resolved", "false_alarm"];
+
+      // Statuses waiting for this person (count in the title and menu)
+      const WAITING = {
+        safety_admin: ["pending", "verified", "drrm_confirmed"],
+        drrm_admin: ["escalated"]
+      };
+
+      const STATUS_LABEL = {
+        pending: "Pending",
+        verified: "Verified",
+        escalated: "Escalated to DRRM",
+        drrm_confirmed: "DRRM confirmed",
+        dispatched: "Dispatched",
+        resolved: "Resolved",
+        false_alarm: "False alarm"
+      };
+      const NO_BUILDING = "__outside";
 
       const ROLE_TEXT = {
         safety_admin: {
@@ -248,6 +307,7 @@
       let incidents = [];
       let responders = [];   // active responder accounts (Safety Office dispatch)
       let lastSignature = "";
+      const openTimelines = new Set();      // incident ids whose timeline is open
 
       const queueEl = document.getElementById("incidentList");
       const historyEl = document.getElementById("historyList");
@@ -385,6 +445,108 @@
         setTimeout(() => box.remove(), 12000);
       }
 
+      // ---------- filters ----------
+      const filterEls = {
+        status: document.getElementById("filterStatus"),
+        type: document.getElementById("filterType"),
+        level: document.getElementById("filterLevel"),
+        building: document.getElementById("filterBuilding")
+      };
+
+      function fillSelect(select, values) {
+        const current = select.value;
+        const first = select.options[0];
+        select.replaceChildren(first);
+        values.forEach(([value, label]) => {
+          const option = el("option", "", label);
+          option.value = value;
+          select.appendChild(option);
+        });
+        // Keep the choice even if no incident has that value right now
+        if (current && ![...select.options].some(o => o.value === current)) {
+          const option = el("option", "", current === NO_BUILDING ? "Outside registered buildings" : current);
+          option.value = current;
+          select.appendChild(option);
+        }
+        select.value = current;
+      }
+
+      function updateFilterChoices() {
+        fillSelect(filterEls.status, Object.entries(STATUS_LABEL));
+        const buildings = [...new Set(incidents.map(i => i.building_name).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
+        fillSelect(filterEls.building, [
+          ...buildings.map(name => [name, name]),
+          [NO_BUILDING, "Outside registered buildings"]
+        ]);
+      }
+
+      function matchesFilters(incident) {
+        const f = {
+          status: filterEls.status.value,
+          type: filterEls.type.value,
+          level: filterEls.level.value,
+          building: filterEls.building.value
+        };
+        if (f.status && incident.status !== f.status) return false;
+        if (f.type && incident.trigger_type !== f.type) return false;
+        if (f.level && String(incident.level) !== f.level) return false;
+        if (f.building === NO_BUILDING && incident.building_name) return false;
+        if (f.building && f.building !== NO_BUILDING && incident.building_name !== f.building) return false;
+        return true;
+      }
+
+      function filtersActive() {
+        return Object.values(filterEls).some(select => select.value);
+      }
+
+      function updateFilterSummary() {
+        const shown = incidents.filter(matchesFilters).length;
+        const total = incidents.length + (incidents.length === 1 ? " incident" : " incidents");
+        document.getElementById("filterSummary").textContent = filtersActive()
+          ? "Showing " + shown + " of " + total
+          : total;
+      }
+
+      // ---------- timeline (from the incident's audit log) ----------
+      function timelineList(logs) {
+        const list = el("ol", "mt-2 ml-1 border-l-2 border-brand-beige-border pl-4 space-y-2");
+        logs.forEach(log => {
+          const item = el("li", "relative");
+          item.appendChild(el("span",
+            "absolute -left-[1.4rem] top-1 w-2.5 h-2.5 rounded-full bg-brand-red ring-2 ring-white"));
+          item.appendChild(el("div", "font-semibold text-stone-800", log.action || "Update"));
+          item.appendChild(el("div", "text-stone-500",
+            formatDate(log.created_at) + (log.performed_by_name ? " - by " + log.performed_by_name : "")));
+          if (log.remarks) item.appendChild(el("div", "text-stone-600 italic", log.remarks));
+          list.appendChild(item);
+        });
+        return list;
+      }
+
+      function sortedLogs(incident) {
+        return (Array.isArray(incident.logs) ? incident.logs.slice() : [])
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      }
+
+      function buildTimeline(incident) {
+        const logs = sortedLogs(incident);
+        if (logs.length === 0) return null;
+
+        const box = el("details", "text-xs text-stone-600 bg-brand-beige/60 border border-brand-beige-border rounded-lg px-3 py-2");
+        box.open = openTimelines.has(incident.id);
+        box.addEventListener("toggle", () => {
+          if (box.open) openTimelines.add(incident.id); else openTimelines.delete(incident.id);
+        });
+
+        const last = logs[logs.length - 1];
+        box.appendChild(el("summary", "cursor-pointer font-semibold text-stone-700",
+          "Timeline (" + logs.length + (logs.length === 1 ? " step" : " steps") + ") - latest: " +
+          (last.action || "Update") + ", " + formatDate(last.created_at)));
+        box.appendChild(timelineList(logs));
+        return box;
+      }
+
       // ---------- loading ----------
       function showListMessage(message) {
         lastSignature = "";
@@ -412,11 +574,17 @@
           }
 
           incidents = Array.isArray(data) ? data : ((data && data.results) || []);
+          updateFilterChoices();
+          updateFilterSummary();
+          window.EligtasAlerts.setCount(
+            incidents.filter(i => (WAITING[ROLE] || []).includes(i.status)).length
+          );
 
           if (ROLE === "safety_admin") await loadResponders();
 
           const signature = JSON.stringify([
-            incidents.map(i => [i.id, i.status, i.response_unit, i.assigned_to]),
+            incidents.map(i => [i.id, i.status, i.response_unit, i.assigned_to,
+              Array.isArray(i.logs) ? i.logs.length : 0]),
             responders.map(r => [r.id, r.is_tracking, r.open_incidents])
           ]);
 
@@ -845,19 +1013,9 @@
 
         card.append(top, details, buildStudentBlock(incident));
 
-        // Recent activity
-        const logs = Array.isArray(incident.logs) ? incident.logs.slice(-5) : [];
-        if (logs.length > 0) {
-          const list = el("ul", "text-xs text-stone-500 space-y-1");
-          logs.forEach(log => {
-            list.appendChild(el(
-              "li", "",
-              formatDate(log.created_at) + " - " + log.action +
-                (log.performed_by_name ? " by " + log.performed_by_name : "")
-            ));
-          });
-          card.appendChild(list);
-        }
+        // Everything that happened to this incident, oldest first
+        const timeline = buildTimeline(incident);
+        if (timeline) card.appendChild(timeline);
 
         const actions = buildActions(incident);
         if (actions) card.appendChild(actions);
@@ -866,8 +1024,9 @@
       }
 
       function renderQueue() {
-        const active = incidents
-          .filter(i => !FINAL_STATUSES.includes(i.status))
+        const open = incidents.filter(i => !FINAL_STATUSES.includes(i.status));
+        const active = open
+          .filter(matchesFilters)
           .sort((a, b) =>
             b.level - a.level || new Date(b.created_at) - new Date(a.created_at)
           );
@@ -877,7 +1036,7 @@
         if (active.length === 0) {
           queueEl.appendChild(el(
             "p", "text-sm text-stone-500",
-            ROLE === "drrm_admin"
+            open.length > 0 ? "No active alerts match the filters." : ROLE === "drrm_admin"
               ? "There are no escalated Level 2 emergencies."
               : "There are no active emergency incidents."
           ));
@@ -888,14 +1047,16 @@
       }
 
       function renderHistory() {
-        const history = incidents.filter(i => FINAL_STATUSES.includes(i.status));
+        const finished = incidents.filter(i => FINAL_STATUSES.includes(i.status));
+        const history = finished.filter(matchesFilters);
 
         historyEl.replaceChildren();
 
         if (history.length === 0) {
           const row = el("tr");
-          const cell = el("td", "px-5 py-4 text-stone-500", "No verification history yet.");
-          cell.colSpan = 8;
+          const cell = el("td", "px-5 py-4 text-stone-500",
+            finished.length > 0 ? "No history matches the filters." : "No verification history yet.");
+          cell.colSpan = 9;
           row.appendChild(cell);
           historyEl.appendChild(row);
           return;
@@ -918,67 +1079,63 @@
           ];
 
           values.forEach(value => row.appendChild(el("td", "px-5 py-4", value)));
+
+          // Timeline: opens a row below with every step
+          const logs = sortedLogs(incident);
+          const cell = el("td", "px-5 py-4");
           historyEl.appendChild(row);
+          row.appendChild(cell);
+          if (logs.length === 0) {
+            cell.textContent = "-";
+            return;
+          }
+
+          const detailRow = el("tr", "bg-brand-beige/40");
+          const detailCell = el("td", "px-8 pb-4 text-xs text-stone-600");
+          detailCell.colSpan = 9;
+          detailCell.appendChild(timelineList(logs));
+          detailRow.appendChild(detailCell);
+          detailRow.id = "timeline-" + incident.id;
+
+          const toggle = el("button",
+            "text-xs font-semibold text-brand-red hover:text-brand-red-dark whitespace-nowrap");
+          toggle.type = "button";
+          toggle.setAttribute("aria-controls", detailRow.id);
+          const show = open => {
+            detailRow.hidden = !open;
+            toggle.setAttribute("aria-expanded", String(open));
+            toggle.textContent = (open ? "Hide" : "View") + " (" + logs.length + ")";
+          };
+          toggle.addEventListener("click", () => {
+            const open = detailRow.hidden;
+            if (open) openTimelines.add(incident.id); else openTimelines.delete(incident.id);
+            show(open);
+          });
+          show(openTimelines.has(incident.id));
+          cell.appendChild(toggle);
+          historyEl.appendChild(detailRow);
         });
       }
 
-      // ---------- live notifications ----------
+      // ---------- live updates (js/live.js reconnects by itself) ----------
       const liveBadge = document.getElementById("liveBadge");
-      let retries = 0;
 
       function setLive(connected) {
         liveBadge.textContent = connected ? "Live" : "Auto-refresh (15s)";
       }
 
-      async function connectLive() {
-        let token;
+      const reloadSoon = window.EligtasLive.debounce(() => loadIncidents(false), 800);
 
-        try {
-          token = await window.Eligtas.ensureToken();
-        } catch (e) {
-          setLive(false);
-          return;
+      function onLiveMessage(message) {
+        if (message.type === "emergency_notification") {
+          const emergency = message.emergency || {};
+          showAlert(emergency);
+          window.EligtasAlerts.alert(emergency);
+          loadIncidents(true);
+        } else if (message.type === "data_changed" &&
+                   (message.kind === "incidents" || message.kind === "responders")) {
+          reloadSoon();
         }
-
-        let socket;
-
-        try {
-          socket = new WebSocket(WS_URL + "?token=" + encodeURIComponent(token));
-        } catch (e) {
-          setLive(false);
-          return;
-        }
-
-        socket.onopen = () => {
-          retries = 0;
-          setLive(true);
-        };
-
-        socket.onmessage = event => {
-          try {
-            const message = JSON.parse(event.data);
-
-            if (message.type === "emergency_notification") {
-              showAlert(message.emergency || {});
-              loadIncidents(true);
-            }
-          } catch (e) {
-            console.error("Bad live message", e);
-          }
-        };
-
-        socket.onclose = event => {
-          setLive(false);
-
-          // 4403 means this account may not connect: stop retrying
-          if (event.code === 4403) return;
-
-          retries += 1;
-
-          if (event.code === 4401 && retries > 3) return;
-
-          setTimeout(connectLive, Math.min(30000, 2000 * retries));
-        };
       }
 
       // ---------- start ----------
@@ -1001,10 +1158,24 @@
         if (event.key === "Escape") closePopup();
       });
 
+      Object.values(filterEls).forEach(select => select.addEventListener("change", () => {
+        renderQueue();
+        renderHistory();
+        updateFilterSummary();
+      }));
+      document.getElementById("filterClear").addEventListener("click", () => {
+        Object.values(filterEls).forEach(select => { select.value = ""; });
+        renderQueue();
+        renderHistory();
+        updateFilterSummary();
+      });
+
+      window.EligtasAlerts.mount(document.getElementById("headerTools"));
+
       setLive(false);
       loadIncidents(true);
-      connectLive();
-      setInterval(() => loadIncidents(false), 15000);
+      const live = window.EligtasLive.connect({ onState: setLive, onMessage: onLiveMessage });
+      window.EligtasLive.autoRefresh(() => loadIncidents(false), live);
     })();
   </script>
 
