@@ -171,6 +171,23 @@ Because the free server can be asleep (below), the firmware should wait up
 to about 90 seconds for an answer and keep retrying an SOS until it gets
 one.
 
+`firmware/eligtas_wearable/` is a reference sketch that does all of this
+(ESP32, Arduino core 3.x, ArduinoJson library):
+
+- SOS button: Medical, Level 1. Vibration sensor: Earthquake, Level 2.
+- HTTPS with the certificate checked against the ESP32's built-in root
+  certificates.
+- An alert is retried for up to 90 s while the server wakes; a wrong device
+  key is not retried.
+- Every 5 s it sends its GPS position and sets the LED from the answer:
+  fast blink = sent, slow blink = being handled, on = help dispatched.
+
+Copy `config.example.h` to `config.h` (git ignores it), fill in Wi-Fi, the
+node ID, its device key (Django admin > Nodes) and your pins, then upload
+with board **ESP32 Dev Module**. If your own firmware is already working,
+copy only the parts you need: the address, the HTTPS client and the retry
+loop in `sendAlert()`.
+
 ### Database settings explained
 
 `campus_eligtas_backend/settings.py` reads `DATABASE_URL` and:
