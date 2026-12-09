@@ -6,6 +6,7 @@ from .views import (
     ResponderListView,
     ResponderLocationView,
 )
+from .push_views import PushKeyView, PushSubscribeView, PushUnsubscribeView
 
 urlpatterns = [
     path(
@@ -20,6 +21,9 @@ urlpatterns = [
         DeviceAlertView.as_view(),
         name="device-alert"
     ),
+    path("push/key/", PushKeyView.as_view(), name="push-key"),
+    path("push/subscribe/", PushSubscribeView.as_view(), name="push-subscribe"),
+    path("push/unsubscribe/", PushUnsubscribeView.as_view(), name="push-unsubscribe"),
     path(
         "device/status/",
         DeviceStatusView.as_view(),

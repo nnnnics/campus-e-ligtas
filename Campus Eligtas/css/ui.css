@@ -32,17 +32,17 @@ html main:focus { outline: none; }
 }
 
 /* ---------- theme button in the sidebar ---------- */
-.ui-theme-btn {
+.ui-theme-btn, .ui-side-btn {
   width: 100%; display: flex; align-items: center; gap: 12px;
   padding: 10px 16px; font-size: 14px; font-weight: 500; color: #57534e;
   background: transparent; border: 0; border-radius: 8px; cursor: pointer;
   transition: background .15s, color .15s;
 }
-.ui-theme-btn:hover { background: #fff; color: #DC2626; }
-.ui-theme-btn i { width: 20px; text-align: center; }
+.ui-theme-btn:hover, .ui-side-btn:hover { background: #fff; color: #DC2626; }
+.ui-theme-btn i, .ui-side-btn i { width: 20px; text-align: center; }
 .ui-wrap { flex-wrap: wrap; row-gap: 8px; }
 .ui-theme-line { flex-basis: 100%; }
-.ui-theme-line .ui-theme-btn { padding-left: 0; }
+.ui-theme-line .ui-theme-btn, .ui-theme-line .ui-side-btn { padding-left: 0; }
 
 /* ---------- phones and tablets: slide-in menu ---------- */
 .ui-mobilebar, .ui-backdrop { display: none; }
@@ -173,8 +173,8 @@ html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), 
 html.dark select option { background: #262220; color: #e7e5e4; }
 
 /* the theme and menu buttons */
-html.dark .ui-theme-btn { color: #d6d3d1; }
-html.dark .ui-theme-btn:hover { background: #262220; color: #f87171; }
+html.dark .ui-theme-btn, html.dark .ui-side-btn { color: #d6d3d1; }
+html.dark .ui-theme-btn:hover, html.dark .ui-side-btn:hover { background: #262220; color: #f87171; }
 html.dark .ui-menu-btn { background: #262220; color: #e7e5e4; }
 
 /* map pop-ups and controls keep readable text */

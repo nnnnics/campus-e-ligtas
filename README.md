@@ -298,6 +298,47 @@ Every staff page loads `css/ui.css` and `js/ui.js` in its `<head>`:
 A new page with the sidebar must include both files in `<head>`;
 `emergencies/tests_web.py` fails if one is missing.
 
+## Install on a phone and push alerts
+
+The site is an installable app (`manifest.json`, `sw.js`). On Android
+(Chrome), choose "Install app" or "Add to Home screen" from the menu. On
+iPhone and iPad (Safari), tap Share and then "Add to Home Screen".
+
+**Phone alerts** reach a phone or computer even when E-LIGTAS is closed.
+Each person turns them on with the "Phone alerts" button above "Dark mode"
+in the sidebar, then allows notifications. iPhones and iPads need iOS 16.4
+or newer, and E-LIGTAS must be opened from the Home Screen icon first.
+
+Who gets which push is the same as the live dashboard notifications:
+
+| Event | Push goes to |
+| --- | --- |
+| New SOS from a wearable | Safety Office accounts, and the student linked to the wearable |
+| Level 2 escalated by the Safety Office | DRRM accounts |
+| Level 2 confirmed by DRRM | Safety Office accounts |
+| Personnel dispatched | University Admin accounts |
+| Every status change | the assigned responder and the student |
+
+Notes:
+
+- **Free.** Each browser's own push service delivers the message (Google,
+  Mozilla, Apple or Microsoft). Messages are encrypted for that one device,
+  so the push service cannot read them.
+- **No setup needed.** The server makes its signing key (VAPID) the first
+  time push is used and keeps it in the database. To manage the key
+  yourself, set `VAPID_PRIVATE_KEY` and `VAPID_PUBLIC_KEY` in Render's
+  environment. Changing the key turns off push on every device until each
+  person turns it on again.
+- **Switch:** the "Enable Emergency Notifications" setting turns off push
+  as well as the live dashboard notifications.
+- **Logging out** turns off push for that device. When a different person
+  signs in on the same browser, it starts with push off.
+- **Devices list:** Django admin > Push subscriptions shows which accounts
+  turned push on. Delete a row to stop that device's alerts.
+- **No connection:** the app shows a short "No connection" page instead of
+  a browser error. Pages and data are never stored on the phone, so what
+  you see is always live.
+
 ## Creating accounts (Django admin)
 
 Only the 3 default accounts are created by `seed_accounts`. Everyone else

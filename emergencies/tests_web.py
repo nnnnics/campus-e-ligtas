@@ -1,4 +1,5 @@
 """The web pages must load under the Content-Security-Policy in render.yaml."""
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -92,3 +93,32 @@ class SharedUiTests(SimpleTestCase):
     def test_shared_ui_files_exist(self):
         self.assertTrue((WEB_DIR / "css" / "ui.css").is_file())
         self.assertTrue((WEB_DIR / "js" / "ui.js").is_file())
+
+
+class InstallableAppTests(SimpleTestCase):
+    """Phones can install the site and get push alerts (js/push.js, sw.js)."""
+
+    def test_every_page_links_the_manifest_and_push_script(self):
+        missing = []
+        for page in sorted(WEB_DIR.glob("*.html")):
+            if page.name == "offline.html":
+                continue  # shown by the service worker itself
+            html = page.read_text(encoding="utf-8")
+            for needed in ('rel="manifest" href="manifest.json"', 'src="js/push.js'):
+                if needed not in html:
+                    missing.append(f"{page.name}: {needed}")
+        self.assertEqual(missing, [])
+
+    def test_manifest_icons_and_service_worker_files_exist(self):
+        manifest = json.loads((WEB_DIR / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["display"], "standalone")
+        for icon in manifest["icons"]:
+            self.assertTrue((WEB_DIR / icon["src"]).is_file(), icon["src"])
+        self.assertTrue((WEB_DIR / "sw.js").is_file())
+        self.assertTrue((WEB_DIR / "offline.html").is_file())
+
+    def test_service_worker_is_never_cached_long(self):
+        self.assertRegex(
+            RENDER_YAML.read_text(encoding="utf-8"),
+            r"- path: /sw\.js\s+name: Cache-Control\s+value: no-cache",
+        )

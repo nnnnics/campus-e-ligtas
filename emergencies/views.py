@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from . import device_presence, live_updates
+from . import device_presence, live_updates, push
 from .models import (
     Building,
     Node,
@@ -99,10 +99,13 @@ def emergency_data(incident, message):
 
 
 def notify(role, incident, message):
-    """Send a live notification to every connected user of one role."""
+    """Send a live notification to every connected user of one role,
+    and a push alert to their phones (see push.py)."""
     try:
         if not get_settings().enable_notifications:
             return
+
+        push.to_role(role, incident, message)
 
         layer = get_channel_layer()
         if layer is None:
@@ -144,13 +147,15 @@ def notify_people(incident, message):
         if not get_settings().enable_notifications:
             return
 
-        layer = get_channel_layer()
-        if layer is None:
-            return
-
         people = set(student_ids(incident))
         if incident.assigned_to_id:
             people.add(incident.assigned_to_id)
+
+        push.to_users(people, incident, message)
+
+        layer = get_channel_layer()
+        if layer is None:
+            return
 
         for user_id in people:
             async_to_sync(layer.group_send)(
