@@ -251,7 +251,8 @@
   </div>
 
   <script src="js/auth.js"></script>
-  <script src="js/live.js?v=13"></script>
+  <script src="js/demo.js?v=2"></script>
+  <script src="js/live.js?v=14"></script>
   <script src="js/alerts.js?v=13"></script>
 
   <script>
@@ -369,6 +370,13 @@
       }
 
       async function callApi(path, options) {
+        if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+          const method = options && options.method ? options.method.toUpperCase() : "GET";
+          const data = method === "POST"
+            ? window.EligtasDemo.transition(path, options && options.body ? JSON.parse(options.body) : {})
+            : window.EligtasDemo.items(path);
+          return { res: { ok: true, status: 200 }, data };
+        }
         const res = await window.Eligtas.authFetch(API_URL + path, options);
         let data = null;
 

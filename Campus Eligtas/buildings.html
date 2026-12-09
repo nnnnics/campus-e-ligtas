@@ -356,8 +356,10 @@
 
   <script src="js/app.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/demo.js?v=2"></script>
   <script>
     var STORAGE_KEY = 'eligtas_nodes_student_v1';
+    var DEMO_MODE = Boolean(window.EligtasDemo && window.EligtasDemo.enabled());
 
     var defaultNodes = [
       {
@@ -400,11 +402,26 @@
       }
     }
 
-    var nodesData = loadNodes();
+    function demoNodes() {
+      return window.EligtasDemo.items('nodes').map(function (node) {
+        return {
+          id: node.node_id,
+          studentName: node.student_name,
+          studentNumber: node.student_number,
+          guardianNumber: '09000000000',
+          connection: node.connection === 'online' ? 'Online' : 'Offline',
+          status: node.status === 'maintenance' ? 'Maintenance'
+            : node.status === 'monitoring' ? 'Monitoring' : 'Normal'
+        };
+      });
+    }
+
+    var nodesData = DEMO_MODE ? demoNodes() : loadNodes();
     var editingIndex = null;
     var selectedNodeId = nodesData[0] ? nodesData[0].id : 'ELN-001';
 
     function persistNodes() {
+      if (DEMO_MODE) return;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nodesData));
       } catch (e) {
@@ -462,12 +479,13 @@
             '<button type="button" onclick="selectNode(' + index + ')" class="p-1.5 text-stone-600 hover:text-brand-red hover:bg-stone-100 rounded transition" title="View Details">' +
               '<i class="fa-solid fa-eye"></i>' +
             '</button>' +
-            '<button type="button" onclick="openEditNodeModal(' + index + ')" class="p-1.5 text-stone-600 hover:text-brand-red hover:bg-stone-100 rounded transition" title="Edit Node">' +
-              '<i class="fa-solid fa-pen-to-square"></i>' +
-            '</button>' +
-            '<button type="button" onclick="deleteNode(' + index + ')" class="p-1.5 text-stone-500 hover:text-brand-red hover:bg-red-50 rounded transition" title="Delete Node">' +
-              '<i class="fa-solid fa-trash"></i>' +
-            '</button>' +
+            (DEMO_MODE ? '' :
+              '<button type="button" onclick="openEditNodeModal(' + index + ')" class="p-1.5 text-stone-600 hover:text-brand-red hover:bg-stone-100 rounded transition" title="Edit Node">' +
+                '<i class="fa-solid fa-pen-to-square"></i>' +
+              '</button>' +
+              '<button type="button" onclick="deleteNode(' + index + ')" class="p-1.5 text-stone-500 hover:text-brand-red hover:bg-red-50 rounded transition" title="Delete Node">' +
+                '<i class="fa-solid fa-trash"></i>' +
+              '</button>') +
           '</td>';
 
         tbody.appendChild(tr);
@@ -521,6 +539,7 @@
     }
 
     function openAddNodeModal() {
+      if (DEMO_MODE) return;
       editingIndex = null;
       document.getElementById('nodeModalTitle').innerHTML = '<i class="fa-solid fa-circle-plus"></i> Add E-LIGTAS Node';
       document.getElementById('nodeForm').reset();
@@ -534,6 +553,7 @@
     }
 
     function openEditNodeModal(index) {
+      if (DEMO_MODE) return;
       var node = nodesData[index];
       if (!node) return;
 
@@ -569,6 +589,7 @@
     }
 
     function saveNode(event) {
+      if (DEMO_MODE) return;
       event.preventDefault();
 
       var nodeId = document.getElementById('nodeNumberInput').value.trim();
@@ -619,6 +640,7 @@
     }
 
     function deleteNode(index) {
+      if (DEMO_MODE) return;
       if (!nodesData[index]) return;
       var removed = nodesData[index];
       nodesData.splice(index, 1);
@@ -641,6 +663,20 @@
       }
     });
 
+    if (DEMO_MODE) {
+      document.getElementById('statTotalBuildings').textContent = window.EligtasDemo.items('buildings').length;
+      document.getElementById('statOnlineNodes').textContent = nodesData.filter(function (node) { return node.connection === 'Online'; }).length;
+      document.getElementById('statActiveEmergency').textContent = window.EligtasDemo.items('incidents').filter(function (incident) { return !['resolved', 'false_alarm'].includes(incident.status); }).length;
+      document.getElementById('statMaintenance').textContent = nodesData.filter(function (node) { return node.status === 'Maintenance'; }).length;
+      document.querySelector('button[onclick="openAddNodeModal()"]').disabled = true;
+      window.addEventListener('eligtas-demo-refresh', function () {
+        nodesData = demoNodes();
+        if (!nodesData.some(function (node) { return node.id === selectedNodeId; })) selectedNodeId = nodesData[0] ? nodesData[0].id : '';
+        document.getElementById('statOnlineNodes').textContent = nodesData.filter(function (node) { return node.connection === 'Online'; }).length;
+        document.getElementById('statActiveEmergency').textContent = window.EligtasDemo.items('incidents').filter(function (incident) { return !['resolved', 'false_alarm'].includes(incident.status); }).length;
+        renderNodesTable();
+      });
+    }
     renderNodesTable();
   </script>
 </body>

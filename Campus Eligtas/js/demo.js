@@ -3,6 +3,7 @@
   "use strict";
 
   const STORAGE_KEY = "eligtas-demo-mode";
+  const WORKFLOW_KEY = "eligtas-demo-workflow";
   const REFRESH_MS = 8000;
   const featureEnabled = !window.ELIGTAS_CONFIG || window.ELIGTAS_CONFIG.DEMO_MODE_ENABLED !== false;
   const enabled = () => featureEnabled && localStorage.getItem(STORAGE_KEY) === "on";
@@ -27,21 +28,18 @@
       student_name: "Demo Student " + String.fromCharCode(65 + index),
       student_number: "DEMO-2026-00" + (index + 1),
       connection: index === 3 && tick % 4 === 0 ? "offline" : "online",
-      status: "normal",
+      status: index === 3 ? "maintenance" : (index === 2 ? "monitoring" : "normal"),
       latitude: index === tick % 4 ? point[0] : null,
       longitude: index === tick % 4 ? point[1] : null,
       last_update: stamp(index === 3 ? 170 : 5 + index * 8)
     }));
     const statuses = ["pending", "verified", "escalated", "dispatched", "resolved"];
     const phase = Math.floor(tick / 4);
-    const levelTwoStatuses = ["escalated", "drrm_confirmed", "dispatched", "resolved"];
     const incidents = statuses.map((status, index) => {
       const place = buildings[index % buildings.length];
       const point = positions[index % positions.length];
-      const level = index === 2 ? 2 : 1;
-      status = level === 2
-        ? levelTwoStatuses[phase % levelTwoStatuses.length]
-        : statuses[(index + phase) % statuses.length];
+      const level = index === 2 || index === 4 ? 2 : 1;
+      status = level === 2 ? "escalated" : statuses[(index + phase) % statuses.length];
       return {
         id: 9001 + index,
         node: "DEMO-00" + (index + 1),
@@ -55,6 +53,7 @@
         latitude: point[0],
         longitude: point[1],
         created_at: stamp((index + 1) * (90 + tick % 20)),
+        escalated_at: level === 2 ? stamp(180) : null,
         dispatched_at: status === "dispatched" || status === "resolved" ? stamp(240) : null,
         resolved_at: status === "resolved" ? stamp(30) : null,
         student_name: "Demo Student " + String.fromCharCode(65 + index),
@@ -87,13 +86,62 @@
       created_at: incident.created_at
     }));
 
+    let workflow = {};
+    try { workflow = JSON.parse(localStorage.getItem(WORKFLOW_KEY) || "{}"); } catch (error) { workflow = {}; }
+    const displayedIncidents = incidents.map(incident => {
+      const changes = workflow[incident.id];
+      if (!changes) return incident;
+      const merged = Object.assign({}, incident, changes);
+      merged.status_label = ({ pending: "Pending Verification", verified: "Verified", escalated: "Escalated to DRRM", drrm_confirmed: "Confirmed by DRRM", dispatched: "Personnel Dispatched", resolved: "Resolved", false_alarm: "False Alarm" })[merged.status];
+      return merged;
+    });
+
     if (key === "buildings") return buildings;
     if (key === "nodes") return nodes;
-    if (key === "incidents") return incidents;
+    if (key === "incidents") {
+      const role = window.Eligtas && window.Eligtas.role;
+      if (role === "drrm_admin") return displayedIncidents.filter(incident => incident.level === 2 && incident.escalated_at);
+      if (role === "responder") return displayedIncidents.filter(incident => incident.assigned_to === 9003);
+      if (role === "student") return displayedIncidents.filter(incident => incident.node === "DEMO-001");
+      return displayedIncidents;
+    }
     if (key === "responders" || key === "responder-location") return responders;
     if (key === "users") return users;
     if (key === "audit-log") return audit;
     return [];
+  }
+
+  function transition(path, body) {
+    const match = String(path).match(/\/incidents\/(\d+)\/([a-z-]+)\//);
+    if (!match) return { message: "Demo action completed." };
+    const id = Number(match[1]);
+    const action = match[2];
+    const statusByAction = {
+      confirm: "verified", reject: "false_alarm", escalate: "escalated",
+      "drrm-confirm": "drrm_confirmed", dispatch: "dispatched", resolve: "resolved"
+    };
+    const status = statusByAction[action];
+    if (!status) return { message: "Demo action completed." };
+
+    let workflow = {};
+    try { workflow = JSON.parse(localStorage.getItem(WORKFLOW_KEY) || "{}"); } catch (error) { workflow = {}; }
+    const prior = items("incidents").find(incident => incident.id === id) || {};
+    const changes = Object.assign({}, workflow[id], { status });
+    if (action === "escalate") changes.escalated_at = new Date().toISOString();
+    if (action === "dispatch") {
+      changes.assigned_to = 9003;
+      changes.assigned_to_name = "Demo Responder";
+      changes.response_unit = (body && body.response_unit) || "DEMO ONLY";
+      changes.dispatched_at = new Date().toISOString();
+    }
+    if (action === "resolve") changes.resolved_at = new Date().toISOString();
+    changes.logs = (prior.logs || []).concat([{
+      id: Date.now(), action: "Demo: " + status.replace(/_/g, " "),
+      remarks: "Synthetic demonstration action", created_at: new Date().toISOString()
+    }]);
+    workflow[id] = changes;
+    localStorage.setItem(WORKFLOW_KEY, JSON.stringify(workflow));
+    return { message: "Demo action saved in this browser only." };
   }
 
   function renderControl() {
@@ -108,7 +156,12 @@
     button.type = "button";
     button.style.cssText = "border:0;border-radius:8px;padding:7px 10px;background:#92400e;color:white;font-weight:700;cursor:pointer";
     button.addEventListener("click", () => {
-      localStorage.setItem(STORAGE_KEY, enabled() ? "off" : "on");
+      if (enabled()) {
+        localStorage.setItem(STORAGE_KEY, "off");
+        localStorage.removeItem(WORKFLOW_KEY);
+      } else {
+        localStorage.setItem(STORAGE_KEY, "on");
+      }
       window.location.reload();
     });
     panel.append(label, button);
@@ -137,6 +190,7 @@
   window.EligtasDemo = {
     enabled,
     items,
+    transition,
     me: () => ({ username: "demo.student", role: "student", student_number: "DEMO-2026-001", devices: [{ node_id: "DEMO-001", connection: "online" }] })
   };
 })();

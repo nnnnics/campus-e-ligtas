@@ -27,7 +27,7 @@ IMPORTANT:
 - These pages expect /api/buildings/, /api/nodes/, and /api/incidents/.
 - API responses may be a JSON array or a DRF paginated object with a results array.
 - In live mode, the frontend displays API records; empty API responses stay empty.
-- The dashboard "Start demo" control switches to clearly labeled, synthetic sample values that update every few seconds. Demo data stays in the browser and is never sent to the API; live GPS sharing is disabled in demo mode.
+- The dashboard "Start demo" control switches to clearly labeled, synthetic sample values that update every few seconds. The Safety verification queue and Buildings & Nodes page use the same demo toggle; verification actions update only local demo state. Demo data stays in the browser and is never sent to the API; live GPS sharing and node editing are disabled in demo mode.
 - To disable the demo site-wide, set DEMO_MODE_ENABLED to false in js/config.js; the toggle and demo values will disappear.
 - The map uses OpenStreetMap tiles with Leaflet, not Google Maps.
 - The initial map center is an approximate USTP CDO campus area. Real building and node
