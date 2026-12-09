@@ -197,6 +197,7 @@
       const link = document.createElement("a");
       link.href = file;
       link.className = file === page ? active : idle;
+      if (file === page) link.setAttribute("aria-current", "page");
 
       const i = document.createElement("i");
       i.className =
