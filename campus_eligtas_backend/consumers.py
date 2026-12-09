@@ -6,12 +6,14 @@ from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
 
 # Who may receive live emergency notifications
-ALLOWED_ROLES = ["safety_admin", "drrm_admin", "university_admin", "responder", "student"]
+ALLOWED_ROLES = ["safety_admin", "drrm_admin", "university_admin", "main_admin",
+                 "responder", "student"]
 
 # These roles also receive every update sent to their role.
 # Responders and students only get updates about their own incidents,
 # sent to their personal group (see emergencies/views.py notify_people).
-ROLE_GROUP_ROLES = ["safety_admin", "drrm_admin", "university_admin"]
+# Main admin gets only the "data changed" messages (see emergencies/live_updates.py).
+ROLE_GROUP_ROLES = ["safety_admin", "drrm_admin", "university_admin", "main_admin"]
 
 
 @database_sync_to_async
@@ -72,6 +74,14 @@ class EmergencyNotificationConsumer(AsyncJsonWebsocketConsumer):
             "type": "emergency_notification",
             "emergency": event["emergency"]
         })
+
+    async def data_changed(self, event):
+        # Staff only: one kind of data changed, reload that list
+        await self.send_json({"type": "data_changed", "kind": event["kind"]})
+
+    async def node_seen(self, event):
+        # Staff only: a wearable reported (at most once a minute per wearable)
+        await self.send_json({"type": "node_seen", "node": event["node"]})
 
     async def device_location(self, event):
         # A device with an open alert reported a new GPS position

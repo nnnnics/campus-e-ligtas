@@ -257,6 +257,22 @@ sent on every report. A wearable that is walked around still saves every
 save less often. Keep the heartbeat above 300 seconds, or Neon never gets
 to suspend.
 
+### Open dashboards and the database
+
+While a dashboard's live connection is up, it does not poll. The API tells
+it what changed (`emergencies/live_updates.py`) and it reloads only that
+list: incidents, wearables, responders, buildings or accounts. Wearables
+are kept online by a "seen" message at most once a minute per wearable,
+without the database; one that stops reporting turns offline on the page
+after 2.5 minutes. As a safety net every page still reloads every 10
+minutes, and once when the connection comes back. Only while the
+connection is down does a page poll every 15-30 seconds, as before.
+
+New alerts on the Safety, DRRM and University dashboards and the
+verification page play a short sound (button "Sound on/off"), show a system
+notification once allowed ("Allow notifications"), and show how many alerts
+wait for you in the tab title and on the "Verify Incidents" menu link.
+
 ### One server process only
 
 Live updates (Channels' in-memory layer) and the device report memory live

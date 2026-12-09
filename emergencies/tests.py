@@ -189,7 +189,10 @@ class DeviceApiTests(TestCase):
             response.json(), {"incident_id": incident_id, "status": "pending", "level": 1}
         )
 
+        # The dashboards also hear "node_seen" (the device is online); skip it
         message = async_to_sync(layer.receive)(channel)
+        while message["type"] == "node_seen":
+            message = async_to_sync(layer.receive)(channel)
         self.assertEqual(message["type"], "device_location")
         self.assertEqual(message["location"]["node_id"], "ELN-001")
         self.assertEqual(message["location"]["incident_id"], incident_id)

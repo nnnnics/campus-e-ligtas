@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from . import device_presence
+from . import device_presence, live_updates
 from .models import (
     Building,
     Node,
@@ -591,6 +591,8 @@ class DeviceStatusView(APIView):
         updates = device_presence.report(device, latitude, longitude)
         if updates:
             Node.objects.filter(pk=device.node_id).update(**updates)
+        if device_presence.announce_due(device, moved=bool(updates)):
+            live_updates.node_seen(device)
 
         # Heartbeat: every few minutes, one query marks reporting devices online
         heartbeat = device_presence.heartbeat_due()
@@ -677,6 +679,7 @@ class ResponderLocationView(APIView):
             ResponderLocation.objects.filter(
                 user=request.user
             ).update(is_tracking=False)
+            live_updates.data_changed("responders")   # update() sends no signal
 
             return Response({"message": "GPS tracking stopped."})
 

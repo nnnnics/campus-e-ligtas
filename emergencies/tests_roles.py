@@ -266,12 +266,19 @@ class WebsocketAccessTests(Fixtures, TransactionTestCase):
                 await communicator.disconnect()
         async_to_sync(run)()
 
-    def test_main_admin_still_refused(self):
+    def test_main_admin_connects_but_gets_no_safety_alerts(self):
+        # Main admin is live only for "data changed" messages (live_updates.py)
         main = make_user("main", "main_admin")
 
         async def run():
             communicator, connected = await self.connect(main)
-            self.assertFalse(connected)
+            self.assertTrue(connected)
+            await get_channel_layer().group_send(
+                "emergency_notifications_safety_admin",
+                {"type": "emergency_notification", "emergency": {"id": 1}},
+            )
+            self.assertTrue(await communicator.receive_nothing(timeout=0.3))
+            await communicator.disconnect()
         async_to_sync(run)()
 
     def test_responder_does_not_get_safety_broadcast(self):

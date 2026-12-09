@@ -43,6 +43,11 @@ FINAL_STATUSES = ("resolved", "false_alarm")
 # A node that has not reported for this long is shown as offline
 NODE_TIMEOUT_SECONDS = 120
 
+# A reporting device is announced to the open dashboards ("node_seen") at
+# most this often, so they keep it online without asking the database.
+# Must stay below NODE_TIMEOUT_SECONDS.
+ANNOUNCE_SECONDS = 60
+
 # A node_id that does not exist is remembered for this long, so a
 # misconfigured device does not query the database every 5 seconds
 UNKNOWN_NODE_SECONDS = 60
@@ -80,6 +85,7 @@ class Device:
     incident: OpenIncident | None = None
     incident_loaded: bool = False
     incident_version: int = 0
+    announced_at: datetime | None = None  # last "node_seen" to the dashboards
 
 
 _lock = threading.Lock()
@@ -196,6 +202,22 @@ def report(device, latitude=None, longitude=None):
             updates["latitude"] = latitude
             updates["longitude"] = longitude
         return updates
+
+
+def announce_due(device, moved):
+    """True when the dashboards should hear about this device now: its first
+    report, a saved move (10 m or more), or ANNOUNCE_SECONDS since the last
+    announcement. Call after report()."""
+    now = timezone.now()
+    with _lock:
+        due = (
+            moved
+            or device.announced_at is None
+            or (now - device.announced_at).total_seconds() >= ANNOUNCE_SECONDS
+        )
+        if due:
+            device.announced_at = now
+        return due
 
 
 def heartbeat_due():

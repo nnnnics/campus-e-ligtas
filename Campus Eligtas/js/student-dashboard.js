@@ -5,7 +5,7 @@
   "use strict";
 
   const U = window.EligtasUtil;
-  const REFRESH_MS = 30000;
+  const REFRESH_MS = 30000;          // only while the live connection is down
 
   // Steps shown in the progress tracker of an alert
   const STEPS = {
@@ -168,7 +168,7 @@
       onChange: () => U.setText("map-message", campusMap ? campusMap.summary() : "")
     });
 
-    window.EligtasLive.connect({
+    const live = window.EligtasLive.connect({
       onState: connected => U.setText("live-state", connected ? "Live" : "Reconnecting..."),
       onMessage: message => {
         if (message.type === "emergency_notification") {
@@ -181,7 +181,8 @@
 
     loadMe();
     loadAlerts();
-    setInterval(() => { if (!document.hidden) loadAlerts(); }, REFRESH_MS);
+    // Updates on your alerts arrive live; poll only while disconnected
+    window.EligtasLive.autoRefresh(loadAlerts, live, { fastMs: REFRESH_MS });
   }
 
   start();
