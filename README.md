@@ -227,9 +227,14 @@ it (F12 > Console shows what was blocked).
 When no wearable is on (nights, weekends), the API sleeps, and the first SOS
 after that waits about a minute. To avoid this, a free uptime monitor can
 call the health check every 5 minutes, for example UptimeRobot's free plan
-(https://uptimerobot.com): New monitor > HTTP(s) >
-`https://campus-eligtas-api-ex5j.onrender.com/health/` > every 5 minutes. This is
-set up on the monitor's website, not in this repo.
+(https://uptimerobot.com), set up on its website, not in this repo:
+
+1. Sign up (free plan), then **New monitor** > type **HTTP(s)**.
+2. URL: `https://campus-eligtas-api-ex5j.onrender.com/health/`,
+   interval **5 minutes**.
+3. Under **Alert contacts**, tick your email (add the Safety Office's too).
+   You get an email when the API stops answering and when it is back.
+4. Save. The monitor turns green when `/health/` answers.
 
 - `/health/` does not use the database, so the pings do not wake Neon.
 - Render gives each workspace 750 free instance-hours per month. One service
@@ -264,6 +269,51 @@ inside the API's single process. That is what Render's free plan runs. Do
 not raise the instance count: with two or more instances, a dashboard
 connected to one would miss alerts handled by the other. Scaling out needs
 Redis (`channels_redis`) for both.
+
+## Automatic tests
+
+Every pull request and every push to `main` runs all tests on GitHub
+(`.github/workflows/tests.yml`, free for public repositories). A red cross
+on a pull request means a test failed: open **Details** to see which. Don't
+merge until it is green.
+
+## Backups
+
+`.github/workflows/backup.yml` saves the whole Neon database every night at
+02:00 (Philippine time), encrypted, and keeps each copy for 30 days under the
+repository's **Actions** > **Database backup** runs. The repository is public,
+so the copies are encrypted: they hold names, student numbers and password
+hashes.
+
+**Turn it on (once):** in GitHub, **Settings** > **Secrets and variables** >
+**Actions** > **New repository secret**, add:
+
+| Name | Value |
+|---|---|
+| `NEON_BACKUP_URL` | Neon *direct* connection string (Neon > Connect, pooling off) |
+| `BACKUP_PASSPHRASE` | a long random passphrase. Keep a copy somewhere safe: without it no backup can be opened |
+
+Then **Actions** > **Database backup** > **Run workflow** to make the first
+copy now. Without the secrets the run is skipped with a warning.
+
+**Restore** (Git Bash, PostgreSQL 18 tools installed): download the file from
+the run's **Artifacts**, unzip it, then:
+
+```
+gpg --output neon.dump --decrypt eligtas-YYYY-MM-DD.dump.gpg
+pg_restore --clean --if-exists --no-owner --no-privileges --dbname "<Neon direct connection string>" neon.dump
+```
+
+This **replaces** the current data with the copy. To look at a copy without
+touching the live data, first create another database in Neon (Databases >
+New database) and use its connection string instead.
+
+Restoring into a Postgres outside Neon: Neon adds its own column options,
+which other servers reject. Remove them on the way:
+
+```
+pg_restore --no-owner --no-privileges -f - neon.dump | grep -vE '^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);$' | psql -v ON_ERROR_STOP=1 "<connection string>"
+```
 
 ## Creating accounts (Django admin)
 

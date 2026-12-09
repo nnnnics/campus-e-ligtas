@@ -1,0 +1,61 @@
+# Daily backup of the Neon database, kept for 30 days as an encrypted
+# file under this repository's Actions > "Database backup" runs.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   NEON_BACKUP_URL    Neon *direct* connection string (no "-pooler")
+#   BACKUP_PASSPHRASE  a long random passphrase; keep a copy somewhere safe,
+#                      without it the backups cannot be opened
+# The repository is public, so the file is encrypted: it holds personal data.
+# Restoring: README.md, "Backups".
+name: Database backup
+
+on:
+  schedule:
+    - cron: "0 18 * * *"   # 02:00 Philippine time
+  workflow_dispatch:         # "Run workflow" button for a backup right now
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEON_BACKUP_URL: ${{ secrets.NEON_BACKUP_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets
+        id: secrets
+        run: |
+          if [ -z "$NEON_BACKUP_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::Backup skipped: add the NEON_BACKUP_URL and BACKUP_PASSPHRASE secrets (README.md, Backups)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # pg_dump from the official Postgres 18 image, the same version as Neon
+      - name: Dump the database
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          docker run --rm -e NEON_BACKUP_URL -v "$PWD:/out" postgres:18 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges --file=/out/neon.dump "$NEON_BACKUP_URL"'
+          ls -l neon.dump
+
+      - name: Encrypt
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          name="eligtas-$(date -u +%Y-%m-%d).dump.gpg"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$name" neon.dump
+          rm neon.dump
+          echo "BACKUP_FILE=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          if-no-files-found: error
