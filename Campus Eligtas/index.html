@@ -60,7 +60,12 @@ Username
   class="form-control"
   placeholder="Enter your username"
   autocomplete="username"
+  autocapitalize="none"
+  autocorrect="off"
+  spellcheck="false"
+  aria-describedby="usernameHint"
   required>
+<div id="usernameHint" class="form-text">Capital letters matter: type your username exactly as given.</div>
 
 </div>
 
@@ -200,6 +205,14 @@ Claro M. Recto Avenue, Lapasan, Cagayan de Oro City
                 return;
             }
 
+            if (response.status === 401) {
+                showError(
+                    "Wrong username or password, or the account is switched off. " +
+                    "Capital letters matter in both."
+                );
+                return;
+            }
+
             if (!response.ok) {
                 showError(data.detail || "Login failed. Check your username and password.");
                 return;
@@ -226,7 +239,10 @@ Claro M. Recto Avenue, Lapasan, Cagayan de Oro City
 
         } catch (error) {
             console.error("Login error:", error);
-            showError("Unable to reach the server. Check your internet connection and try again.");
+            showError(
+                "Unable to reach the server. Check your internet connection. If nobody used " +
+                "the system for a while, the server may still be waking up: try again in a minute."
+            );
         } finally {
             setBusy(false);
         }
