@@ -42,6 +42,15 @@
       background-color: #F7F4EF;
       color: #292524;
     }
+
+    /* Print / Save as PDF: the report only, every filtered row */
+    @media print {
+      aside, #reportControls, #headerActions, #paginationControls, .no-print { display: none !important; }
+      main { margin-left: 0 !important; padding: 0 !important; max-width: none !important; }
+      body { background: #fff; }
+      section, header { box-shadow: none !important; break-inside: avoid; }
+      tr { break-inside: avoid; }
+    }
   </style>
 </head>
 
@@ -78,11 +87,11 @@
         <p class="text-sm text-brand-muted">Historical Log & Disaster Risk Reduction Audit Trail</p>
       </div>
 
-      <div class="flex items-center gap-3">
-        <button onclick="window.print()" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-xs rounded-lg border border-stone-300 transition flex items-center gap-2">
-          <i class="fa-solid fa-print"></i> Print Summary
+      <div id="headerActions" class="flex items-center gap-3">
+        <button id="printBtn" type="button" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-xs rounded-lg border border-stone-300 transition flex items-center gap-2">
+          <i class="fa-solid fa-print"></i> Print / Save as PDF
         </button>
-        <button id="exportBtn" class="px-4 py-2 bg-brand-red hover:bg-brand-red-dark text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
+        <button id="exportBtn" type="button" class="px-4 py-2 bg-brand-red hover:bg-brand-red-dark text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
           <i class="fa-solid fa-file-export"></i> Export Report (CSV)
         </button>
       </div>
@@ -94,52 +103,52 @@
         <div class="flex justify-between items-start">
           <div>
             <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Total Logged Incidents</p>
-            <h3 id="statTotal" class="text-3xl font-extrabold text-stone-800 mt-1">128</h3>
+            <h3 id="statTotal" class="text-3xl font-extrabold text-stone-800 mt-1">-</h3>
           </div>
           <div class="p-3 bg-stone-100 text-stone-600 rounded-lg">
             <i class="fa-solid fa-clipboard-list text-lg"></i>
           </div>
         </div>
-        <p class="text-xs text-stone-500 font-medium mt-3">Academic Year 2025-2026</p>
+        <p id="statTotalSub" class="text-xs text-stone-500 font-medium mt-3">All recorded incidents</p>
       </div>
 
       <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Resolved Rate</p>
-            <h3 id="statResolvedRate" class="text-3xl font-extrabold text-emerald-700 mt-1">96.8%</h3>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Closed Rate</p>
+            <h3 id="statResolvedRate" class="text-3xl font-extrabold text-emerald-700 mt-1">-</h3>
           </div>
           <div class="p-3 bg-emerald-50 text-emerald-700 rounded-lg">
             <i class="fa-solid fa-circle-check text-lg"></i>
           </div>
         </div>
-        <p id="statResolvedSub" class="text-xs text-emerald-700 font-semibold mt-3">124 out of 128 handled</p>
+        <p id="statResolvedSub" class="text-xs text-emerald-700 font-semibold mt-3">&nbsp;</p>
       </div>
 
       <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Active Investigations</p>
-            <h3 id="statActive" class="text-3xl font-extrabold text-amber-700 mt-1">4</h3>
+            <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Still Open</p>
+            <h3 id="statActive" class="text-3xl font-extrabold text-amber-700 mt-1">-</h3>
           </div>
           <div class="p-3 bg-amber-50 text-amber-700 rounded-lg">
             <i class="fa-solid fa-magnifying-glass text-lg"></i>
           </div>
         </div>
-        <p class="text-xs text-amber-700 font-semibold mt-3">DRRM teams deployed</p>
+        <p class="text-xs text-amber-700 font-semibold mt-3">Not yet resolved or rejected</p>
       </div>
 
       <div class="bg-white p-5 rounded-xl border border-brand-beige-border shadow-sm">
         <div class="flex justify-between items-start">
           <div>
             <p class="text-xs font-bold text-stone-500 uppercase tracking-wider">Avg Dispatch Time</p>
-            <h3 class="text-3xl font-extrabold text-stone-800 mt-1">2.4 <span class="text-xs font-normal text-stone-500">mins</span></h3>
+            <h3 class="text-3xl font-extrabold text-stone-800 mt-1"><span id="statDispatch">-</span> <span class="text-xs font-normal text-stone-500">mins</span></h3>
           </div>
           <div class="p-3 bg-red-50 text-brand-red rounded-lg">
             <i class="fa-solid fa-bolt text-lg"></i>
           </div>
         </div>
-        <p class="text-xs text-brand-red font-semibold mt-3">Target achieved (&lt; 5 mins)</p>
+        <p id="statDispatchSub" class="text-xs text-brand-red font-semibold mt-3">&nbsp;</p>
       </div>
     </section>
 
@@ -147,24 +156,30 @@
     <section class="bg-white border border-brand-beige-border rounded-xl p-6 shadow-sm space-y-6">
       
       <!-- Filters and Search -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pb-4 border-b border-brand-beige-border">
+      <div id="reportControls" class="flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-4 pb-4 border-b border-brand-beige-border">
         <div class="relative w-full sm:w-80">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs"></i>
-          <input type="text" id="searchInput" placeholder="Search by ID, Building, or Team..." class="w-full pl-9 pr-4 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-red/50">
+          <input type="text" id="searchInput" placeholder="Search by ID, building, node or responder..." aria-label="Search incidents" class="w-full pl-9 pr-4 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-red/50">
         </div>
 
-        <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
-          <select id="typeFilter" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none">
+        <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
+          <label class="flex items-center gap-2 text-xs font-semibold text-stone-600">From
+            <input type="date" id="dateFrom" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/50">
+          </label>
+          <label class="flex items-center gap-2 text-xs font-semibold text-stone-600">To
+            <input type="date" id="dateTo" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-brand-red/50">
+          </label>
+          <select id="typeFilter" aria-label="Emergency type" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none">
             <option value="ALL">All Emergency Types</option>
             <option value="Medical">Medical</option>
             <option value="Earthquake">Earthquake</option>
           </select>
 
-          <select id="statusFilter" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none">
+          <select id="statusFilter" aria-label="Status" class="px-3 py-2 bg-brand-beige/50 border border-brand-beige-border rounded-lg text-xs font-medium text-stone-700 focus:outline-none">
             <option value="ALL">All Statuses</option>
-            <option value="Resolved">Resolved</option>
-            <option value="Investigating">Investigating</option>
-            <option value="False Alarm">False Alarm</option>
+            <option value="open">Still open</option>
+            <option value="resolved">Resolved</option>
+            <option value="false_alarm">False Alarm</option>
           </select>
         </div>
       </div>
@@ -179,9 +194,9 @@
               <th scope="col" class="px-5 py-3.5">Building Location</th>
               <th scope="col" class="px-5 py-3.5">Emergency Type</th>
               <th scope="col" class="px-5 py-3.5">Verified By</th>
-              <th scope="col" class="px-5 py-3.5">DRRM Unit Response</th>
+              <th scope="col" class="px-5 py-3.5">Response (Responder / Unit)</th>
               <th scope="col" class="px-5 py-3.5">Status</th>
-              <th scope="col" class="px-5 py-3.5 text-center">Action</th>
+              <th scope="col" class="px-5 py-3.5 text-center no-print">Details</th>
             </tr>
           </thead>
           <tbody id="reportsTableBody" class="divide-y divide-brand-beige-border">
@@ -203,262 +218,353 @@
   </main>
 
   <!-- LOG DETAILS MODAL -->
-  <div id="reportModal" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+  <div id="reportModal" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Incident details">
     <div class="bg-white rounded-xl shadow-xl max-w-lg w-full border border-brand-beige-border overflow-hidden">
       <div class="bg-brand-beige p-5 border-b border-brand-beige-border flex justify-between items-center">
         <h3 class="font-bold text-stone-800 text-lg flex items-center gap-2">
           <i class="fa-solid fa-file-shield text-brand-red"></i> Incident Log Details
         </h3>
-        <button id="closeModalBtn" class="text-stone-400 hover:text-stone-700 text-lg">&times;</button>
+        <button id="closeModalBtn" type="button" aria-label="Close" class="text-stone-400 hover:text-stone-700 text-lg">&times;</button>
       </div>
-      <div id="modalContent" class="p-6 space-y-4 text-xs">
+      <div id="modalContent" class="p-6 space-y-4 text-xs max-h-[70vh] overflow-y-auto">
         <!-- Dynamically rendered details -->
       </div>
       <div class="p-4 bg-stone-50 border-t border-brand-beige-border text-right">
-        <button id="modalCloseBtn" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold rounded-lg transition">Close</button>
+        <button id="modalCloseBtn" type="button" class="px-4 py-2 bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold rounded-lg transition">Close</button>
       </div>
     </div>
   </div>
 
   <!-- JAVASCRIPT FUNCTIONALITY -->
   <script>
+    // Incident reports from the live API: real counts, filters (with dates),
+    // CSV export and a print / save-as-PDF view. Every value from the server
+    // is inserted as text, never as HTML.
     document.addEventListener('DOMContentLoaded', () => {
-      // Initial Incident Dataset
-      let incidents = [
-        { id: "EL-001", datetime: "Aug 03, 2026 • 14:15", building: "Engineering Building", type: "Medical", verifier: "Univ. Emergency Office", team: "DRRM Team Alpha", status: "Resolved", details: "Student collapsed due to heat exhaustion in Rm 302. First aid administered." },
-        { id: "EL-002", datetime: "Aug 03, 2026 • 16:30", building: "Library Building", type: "Earthquake", verifier: "Univ. Emergency Office", team: "DRRM Team Bravo", status: "Investigating", details: "Seismic sensor triggered alert in East Wing. Structural assessment underway." },
-        { id: "EL-003", datetime: "Aug 01, 2026 • 09:10", building: "Student Center", type: "Medical", verifier: "Campus Clinic Dispatch", team: "Medical Responder Unit", status: "Resolved", details: "Minor injury during sports event. Transported to infirmary." },
-        { id: "EL-004", datetime: "Jul 28, 2026 • 11:45", building: "Science Complex", type: "Earthquake", verifier: "Univ. Emergency Office", team: "USTP Safety Team", status: "False Alarm", details: "Vibration caused by heavy machinery near construction site." }
-      ];
+      'use strict';
+      if (!window.Eligtas) return;   // auth.js is sending the browser to the login page
 
-      // Pagination & Filter State Variables
+      const API = window.ELIGTAS_CONFIG.API_BASE + '/api/incidents/';
+      const ROWS_PER_PAGE = 10;
+      const FINAL = ['resolved', 'false_alarm'];
+      const TIME_ZONE = 'Asia/Manila';
+
+      let incidents = [];
+      let filtered = [];
       let currentPage = 1;
-      const rowsPerPage = 4;
-      let filteredIncidents = [...incidents];
+      let printing = false;
 
-      // DOM Elements
-      const searchInput = document.getElementById('searchInput');
-      const typeFilter = document.getElementById('typeFilter');
-      const statusFilter = document.getElementById('statusFilter');
-      const tableBody = document.getElementById('reportsTableBody');
-      const paginationInfo = document.getElementById('paginationInfo');
-      const paginationControls = document.getElementById('paginationControls');
-      const exportBtn = document.getElementById('exportBtn');
+      const $ = id => document.getElementById(id);
+      const searchInput = $('searchInput');
+      const typeFilter = $('typeFilter');
+      const statusFilter = $('statusFilter');
+      const dateFrom = $('dateFrom');
+      const dateTo = $('dateTo');
+      const tableBody = $('reportsTableBody');
+      const paginationInfo = $('paginationInfo');
+      const paginationControls = $('paginationControls');
+      const reportModal = $('reportModal');
+      const modalContent = $('modalContent');
 
-      // Modal Elements
-      const reportModal = document.getElementById('reportModal');
-      const modalContent = document.getElementById('modalContent');
-      const closeModalBtn = document.getElementById('closeModalBtn');
-      const modalCloseBtn = document.getElementById('modalCloseBtn');
-
-      // 2. Fetch Data from Django Backend (with fallback)
-      async function fetchIncidents() {
-        try {
-          const response = await fetch(window.ELIGTAS_CONFIG.API_BASE + '/api/incidents/', {
-            headers: { 'Authorization': `Bearer ${token}` }
-          });
-          if (response.ok) {
-            const data = await response.json();
-            if (data && data.length > 0) incidents = data;
-          }
-        } catch (e) {
-          console.log('Backend API endpoint offline or custom. Using local data log.');
-        }
-        applyFilters();
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
       }
 
-      // 3. Render Status Badge UI
-      function renderStatusBadge(status) {
-        if (status === 'Resolved') {
-          return `<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    <i class="fa-solid fa-circle-check text-[10px]"></i> Resolved
-                  </span>`;
-        } else if (status === 'Investigating') {
-          return `<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
-                    <i class="fa-solid fa-spinner text-[10px] animate-spin"></i> Investigating
-                  </span>`;
-        } else {
-          return `<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 border border-stone-300">
-                    <i class="fa-solid fa-xmark text-[10px]"></i> False Alarm
-                  </span>`;
-        }
+      function formatDate(value) {
+        if (!value) return '-';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '-';
+        return new Intl.DateTimeFormat('en-PH', { timeZone: TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' }).format(date);
       }
 
-      // 4. Render Emergency Type Badge UI
-      function renderTypeBadge(type) {
-        if (type.includes('Medical')) {
-          return `<span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-red-100 text-brand-red border border-red-200">
-                    <i class="fa-solid fa-truck-medical text-[10px]"></i> ${type}
-                  </span>`;
-        } else {
-          return `<span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                    <i class="fa-solid fa-house-chimney-crack text-[10px]"></i> ${type}
-                  </span>`;
-        }
+      // "2026-12-09" in Philippine time, to compare with the date inputs
+      function dayOf(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '';
+        return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
       }
 
-      // 5. Render Table & Pagination
+      function minutesToDispatch(incident) {
+        if (!incident.dispatched_at || !incident.created_at) return null;
+        const minutes = (new Date(incident.dispatched_at) - new Date(incident.created_at)) / 60000;
+        return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
+      }
+
+      function responseText(incident) {
+        return [incident.assigned_to_name, incident.response_unit].filter(Boolean).join(' - ') || '-';
+      }
+
+      function statusText(incident) {
+        return incident.status_label || incident.status || '-';
+      }
+
+      function logs(incident) {
+        return (Array.isArray(incident.logs) ? incident.logs.slice() : [])
+          .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      }
+
+      // ---------- badges ----------
+      function statusBadge(incident) {
+        const style = incident.status === 'resolved'
+          ? ['bg-emerald-100 text-emerald-800 border-emerald-200', 'fa-circle-check']
+          : incident.status === 'false_alarm'
+            ? ['bg-stone-100 text-stone-600 border-stone-300', 'fa-xmark']
+            : ['bg-amber-100 text-amber-800 border-amber-200', 'fa-spinner'];
+        const badge = el('span', 'inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border ' + style[0]);
+        badge.append(el('i', 'fa-solid ' + style[1] + ' text-[10px]'), document.createTextNode(' ' + statusText(incident)));
+        return badge;
+      }
+
+      function typeBadge(incident) {
+        const medical = incident.trigger_type === 'Medical';
+        const badge = el('span', 'inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border ' +
+          (medical ? 'bg-red-100 text-brand-red border-red-200' : 'bg-amber-100 text-amber-800 border-amber-200'));
+        badge.append(
+          el('i', 'fa-solid ' + (medical ? 'fa-truck-medical' : 'fa-house-chimney-crack') + ' text-[10px]'),
+          document.createTextNode(' ' + (incident.trigger_type || 'Incident') + ' (L' + incident.level + ')')
+        );
+        return badge;
+      }
+
+      // ---------- numbers ----------
+      function renderStats() {
+        const total = filtered.length;
+        const resolved = filtered.filter(i => i.status === 'resolved').length;
+        const falseAlarms = filtered.filter(i => i.status === 'false_alarm').length;
+        const closed = resolved + falseAlarms;
+        const open = total - closed;
+        const times = filtered.map(minutesToDispatch).filter(m => m !== null);
+
+        $('statTotal').textContent = total;
+        $('statTotalSub').textContent = dateFrom.value || dateTo.value
+          ? 'From ' + (dateFrom.value || 'the start') + ' to ' + (dateTo.value || 'today')
+          : 'All recorded incidents';
+        $('statResolvedRate').textContent = total ? (closed / total * 100).toFixed(1) + '%' : '-';
+        $('statResolvedSub').textContent = closed + ' of ' + total + ' closed (' + resolved + ' resolved, ' + falseAlarms + ' false alarm' + (falseAlarms === 1 ? '' : 's') + ')';
+        $('statActive').textContent = open;
+        $('statDispatch').textContent = times.length
+          ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1)
+          : '-';
+        $('statDispatchSub').textContent = times.length
+          ? 'Alert to dispatch, ' + times.length + ' dispatched incident' + (times.length === 1 ? '' : 's')
+          : 'No dispatches in this period';
+      }
+
+      // ---------- table ----------
       function renderTable() {
-        tableBody.innerHTML = '';
+        tableBody.replaceChildren();
+        paginationControls.replaceChildren();
 
-        if (filteredIncidents.length === 0) {
-          tableBody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-stone-400 font-medium">No matching incident reports found.</td></tr>`;
-          paginationInfo.innerText = "Showing 0 entries";
-          paginationControls.innerHTML = '';
+        if (filtered.length === 0) {
+          const row = el('tr');
+          const cell = el('td', 'text-center py-8 text-stone-400 font-medium', 'No matching incident reports found.');
+          cell.colSpan = 8;
+          row.appendChild(cell);
+          tableBody.appendChild(row);
+          paginationInfo.textContent = 'Showing 0 entries';
           return;
         }
 
-        const totalPages = Math.ceil(filteredIncidents.length / rowsPerPage);
+        const totalPages = Math.ceil(filtered.length / ROWS_PER_PAGE);
         if (currentPage > totalPages) currentPage = totalPages;
+        const start = printing ? 0 : (currentPage - 1) * ROWS_PER_PAGE;
+        const end = printing ? filtered.length : start + ROWS_PER_PAGE;
 
-        const startIndex = (currentPage - 1) * rowsPerPage;
-        const endIndex = startIndex + rowsPerPage;
-        const pageData = filteredIncidents.slice(startIndex, endIndex);
+        filtered.slice(start, end).forEach(incident => {
+          const row = el('tr', 'hover:bg-brand-beige/50 transition');
+          const cells = [
+            el('td', 'px-5 py-4 font-mono font-bold text-stone-800', '#' + incident.id),
+            el('td', 'px-5 py-4 text-xs font-medium text-stone-600', formatDate(incident.created_at)),
+            el('td', 'px-5 py-4 font-medium text-stone-800', incident.building_name || 'Outside registered buildings'),
+            el('td', 'px-5 py-4'),
+            el('td', 'px-5 py-4 text-xs font-medium text-stone-700', incident.verified_by_name || '-'),
+            el('td', 'px-5 py-4 text-xs font-semibold text-stone-800', responseText(incident)),
+            el('td', 'px-5 py-4'),
+            el('td', 'px-5 py-4 text-center no-print')
+          ];
+          cells[3].appendChild(typeBadge(incident));
+          cells[6].appendChild(statusBadge(incident));
 
-        pageData.forEach(item => {
-          const tr = document.createElement('tr');
-          tr.className = 'hover:bg-brand-beige/50 transition';
-          tr.innerHTML = `
-            <td class="px-5 py-4 font-mono font-bold text-stone-800">${item.id}</td>
-            <td class="px-5 py-4 text-xs font-medium text-stone-600">${item.datetime}</td>
-            <td class="px-5 py-4 font-medium text-stone-800">${item.building}</td>
-            <td class="px-5 py-4">${renderTypeBadge(item.type)}</td>
-            <td class="px-5 py-4 text-xs font-medium text-stone-700">${item.verifier}</td>
-            <td class="px-5 py-4 text-xs font-semibold text-stone-800">${item.team}</td>
-            <td class="px-5 py-4">${renderStatusBadge(item.status)}</td>
-            <td class="px-5 py-4 text-center">
-              <button data-id="${item.id}" class="view-log-btn p-1.5 text-stone-500 hover:text-brand-red transition" title="View Details">
-                <i class="fa-solid fa-file-pdf text-base"></i>
-              </button>
-            </td>
-          `;
-          tableBody.appendChild(tr);
+          const view = el('button', 'p-1.5 text-stone-500 hover:text-brand-red transition');
+          view.type = 'button';
+          view.title = 'View details and timeline';
+          view.setAttribute('aria-label', 'View details of incident #' + incident.id);
+          view.appendChild(el('i', 'fa-solid fa-file-lines text-base'));
+          view.addEventListener('click', () => showModal(incident));
+          cells[7].appendChild(view);
+
+          row.append(...cells);
+          tableBody.appendChild(row);
         });
 
-        // Add View Detail event listeners
-        document.querySelectorAll('.view-log-btn').forEach(btn => {
-          btn.addEventListener('click', (e) => {
-            const id = e.currentTarget.getAttribute('data-id');
-            showModal(id);
-          });
-        });
-
-        // Update Pagination Footer UI
-        paginationInfo.innerText = `Showing ${startIndex + 1} to ${Math.min(endIndex, filteredIncidents.length)} of ${filteredIncidents.length} entries`;
-        renderPaginationButtons(totalPages);
+        paginationInfo.textContent = printing
+          ? 'All ' + filtered.length + ' entries'
+          : 'Showing ' + (start + 1) + ' to ' + Math.min(end, filtered.length) + ' of ' + filtered.length + ' entries';
+        if (!printing) renderPagination(totalPages);
       }
 
-      function renderPaginationButtons(totalPages) {
-        paginationControls.innerHTML = '';
+      function pageButton(label, page, disabled, active) {
+        const button = el('button', 'px-3 py-1.5 rounded ' + (active
+          ? 'bg-brand-red text-white font-bold'
+          : 'bg-brand-beige border border-brand-beige-border hover:bg-stone-200') + (disabled ? ' opacity-50 cursor-not-allowed' : ''), label);
+        button.type = 'button';
+        button.disabled = disabled;
+        if (active) button.setAttribute('aria-current', 'page');
+        button.addEventListener('click', () => { currentPage = page; renderTable(); });
+        return button;
+      }
 
-        const prevBtn = document.createElement('button');
-        prevBtn.className = `px-3 py-1.5 bg-brand-beige border border-brand-beige-border rounded hover:bg-stone-200 ${currentPage === 1 ? 'opacity-50 cursor-not-allowed' : ''}`;
-        prevBtn.innerText = 'Previous';
-        prevBtn.disabled = currentPage === 1;
-        prevBtn.addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderTable(); } });
-        paginationControls.appendChild(prevBtn);
-
-        for (let i = 1; i <= totalPages; i++) {
-          const pageBtn = document.createElement('button');
-          pageBtn.className = `px-3 py-1.5 rounded font-bold ${i === currentPage ? 'bg-brand-red text-white' : 'bg-brand-beige border border-brand-beige-border hover:bg-stone-200'}`;
-          pageBtn.innerText = i;
-          pageBtn.addEventListener('click', () => { currentPage = i; renderTable(); });
-          paginationControls.appendChild(pageBtn);
+      function renderPagination(totalPages) {
+        paginationControls.appendChild(pageButton('Previous', currentPage - 1, currentPage === 1, false));
+        for (let page = 1; page <= totalPages; page++) {
+          paginationControls.appendChild(pageButton(String(page), page, false, page === currentPage));
         }
-
-        const nextBtn = document.createElement('button');
-        nextBtn.className = `px-3 py-1.5 bg-brand-beige border border-brand-beige-border rounded hover:bg-stone-200 ${currentPage === totalPages ? 'opacity-50 cursor-not-allowed' : ''}`;
-        nextBtn.innerText = 'Next';
-        nextBtn.disabled = currentPage === totalPages;
-        nextBtn.addEventListener('click', () => { if (currentPage < totalPages) { currentPage++; renderTable(); } });
-        paginationControls.appendChild(nextBtn);
+        paginationControls.appendChild(pageButton('Next', currentPage + 1, currentPage === totalPages, false));
       }
 
-      // 6. Search and Filter Logic
+      // ---------- filters ----------
       function applyFilters() {
         const query = searchInput.value.toLowerCase().trim();
-        const selectedType = typeFilter.value;
-        const selectedStatus = statusFilter.value;
+        const type = typeFilter.value;
+        const status = statusFilter.value;
+        const from = dateFrom.value;
+        const to = dateTo.value;
 
-        filteredIncidents = incidents.filter(item => {
-          const matchesQuery = item.id.toLowerCase().includes(query) ||
-                               item.building.toLowerCase().includes(query) ||
-                               item.team.toLowerCase().includes(query);
-          const matchesType = selectedType === 'ALL' || item.type.includes(selectedType);
-          const matchesStatus = selectedStatus === 'ALL' || item.status === selectedStatus;
-
-          return matchesQuery && matchesType && matchesStatus;
+        filtered = incidents.filter(incident => {
+          const text = ['#' + incident.id, incident.building_name, incident.node, incident.assigned_to_name,
+            incident.response_unit, incident.verified_by_name].filter(Boolean).join(' ').toLowerCase();
+          if (query && !text.includes(query)) return false;
+          if (type !== 'ALL' && incident.trigger_type !== type) return false;
+          if (status === 'open' && FINAL.includes(incident.status)) return false;
+          if (status !== 'ALL' && status !== 'open' && incident.status !== status) return false;
+          const day = dayOf(incident.created_at);
+          if (from && day < from) return false;
+          if (to && day > to) return false;
+          return true;
         });
 
         currentPage = 1;
+        renderStats();
         renderTable();
       }
 
-      searchInput.addEventListener('input', applyFilters);
-      typeFilter.addEventListener('change', applyFilters);
-      statusFilter.addEventListener('change', applyFilters);
+      [searchInput, dateFrom, dateTo].forEach(input => input.addEventListener('input', applyFilters));
+      [typeFilter, statusFilter, dateFrom, dateTo].forEach(select => select.addEventListener('change', applyFilters));
 
-      // 7. CSV Export Functionality
-      exportBtn.addEventListener('click', () => {
-        if (filteredIncidents.length === 0) {
-          alert('No data available to export.');
+      // ---------- CSV ----------
+      function csvCell(value) {
+        let text = value === null || value === undefined ? '' : String(value);
+        // A cell starting with = + - @ would run as a formula in Excel
+        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+      }
+
+      $('exportBtn').addEventListener('click', () => {
+        if (filtered.length === 0) {
+          window.alert('No data available to export.');
           return;
         }
-
-        let csvContent = "data:text/csv;charset=utf-8,Incident ID,Date Time,Building,Type,Verifier,Team,Status\n";
-        filteredIncidents.forEach(row => {
-          csvContent += `"${row.id}","${row.datetime}","${row.building}","${row.type}","${row.verifier}","${row.team}","${row.status}"\n`;
+        const header = ['Incident ID', 'Date and time (PH)', 'Building', 'Latitude', 'Longitude', 'Emergency type',
+          'Level', 'Status', 'Node', 'Verified by', 'DRRM confirmed by', 'Dispatched by', 'Responder',
+          'Response unit', 'Dispatched at', 'Resolved at', 'Minutes to dispatch', 'Timeline'];
+        const rows = filtered.map(incident => {
+          const minutes = minutesToDispatch(incident);
+          return [
+            incident.id, formatDate(incident.created_at), incident.building_name || 'Outside registered buildings',
+            incident.latitude, incident.longitude, incident.trigger_type, incident.level, statusText(incident),
+            incident.node, incident.verified_by_name, incident.drrm_confirmed_by_name, incident.dispatched_by_name,
+            incident.assigned_to_name, incident.response_unit,
+            incident.dispatched_at ? formatDate(incident.dispatched_at) : '',
+            incident.resolved_at ? formatDate(incident.resolved_at) : '',
+            minutes === null ? '' : minutes.toFixed(1),
+            logs(incident).map(log => formatDate(log.created_at) + ' ' + log.action +
+              (log.performed_by_name ? ' by ' + log.performed_by_name : '')).join(' | ')
+          ];
         });
-
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `E-LIGTAS_Incident_Report_${new Date().toISOString().slice(0,10)}.csv`);
+        const csv = '\ufeff' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = el('a');
+        link.href = url;
+        const range = (dateFrom.value || dateTo.value) ? '_' + (dateFrom.value || 'start') + '_to_' + (dateTo.value || dayOf(new Date())) : '';
+        link.download = 'E-LIGTAS_Incident_Report' + range + '_' + dayOf(new Date()) + '.csv';
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
 
-      // 8. Log Detail Modal Display
-      function showModal(id) {
-        const item = incidents.find(x => x.id === id);
-        if (!item) return;
+      // ---------- print / PDF: every filtered row, without the controls ----------
+      $('printBtn').addEventListener('click', () => window.print());
+      window.addEventListener('beforeprint', () => { printing = true; renderTable(); });
+      window.addEventListener('afterprint', () => { printing = false; renderTable(); });
 
-        modalContent.innerHTML = `
-          <div class="grid grid-cols-2 gap-3 bg-stone-50 p-3 rounded-lg border border-brand-beige-border">
-            <div><span class="text-stone-400 block font-semibold uppercase text-[10px]">Incident ID:</span> <strong class="text-stone-800 text-sm">${item.id}</strong></div>
-            <div><span class="text-stone-400 block font-semibold uppercase text-[10px]">Status:</span> ${item.status}</div>
-            <div><span class="text-stone-400 block font-semibold uppercase text-[10px]">Location:</span> ${item.building}</div>
-            <div><span class="text-stone-400 block font-semibold uppercase text-[10px]">Type:</span> ${item.type}</div>
-          </div>
-          <div>
-            <span class="text-stone-400 block font-semibold uppercase text-[10px]">Verified By:</span>
-            <p class="font-medium text-stone-700">${item.verifier}</p>
-          </div>
-          <div>
-            <span class="text-stone-400 block font-semibold uppercase text-[10px]">Deployed Response Unit:</span>
-            <p class="font-medium text-stone-700">${item.team}</p>
-          </div>
-          <div>
-            <span class="text-stone-400 block font-semibold uppercase text-[10px]">Incident Summary:</span>
-            <p class="p-3 bg-stone-100 rounded border border-stone-200 text-stone-800 font-medium">${item.details}</p>
-          </div>
-        `;
+      // ---------- details ----------
+      function detail(label, value) {
+        const box = el('div');
+        box.append(el('span', 'text-stone-400 block font-semibold uppercase text-[10px]', label), el('p', 'font-medium text-stone-700', value || '-'));
+        return box;
+      }
+
+      function showModal(incident) {
+        modalContent.replaceChildren();
+        const grid = el('div', 'grid grid-cols-2 gap-3 bg-stone-50 p-3 rounded-lg border border-brand-beige-border');
+        grid.append(
+          detail('Incident ID', '#' + incident.id),
+          detail('Status', statusText(incident)),
+          detail('Location', incident.building_name || 'Outside registered buildings'),
+          detail('Type', (incident.trigger_type || '-') + ', Level ' + incident.level),
+          detail('Node', incident.node),
+          detail('Reported', formatDate(incident.created_at))
+        );
+        modalContent.append(grid,
+          detail('Verified by', incident.verified_by_name),
+          detail('Response', responseText(incident)));
+
+        const steps = logs(incident);
+        const timeline = el('div');
+        timeline.appendChild(el('span', 'text-stone-400 block font-semibold uppercase text-[10px]', 'Timeline'));
+        const list = el('ol', 'mt-2 border-l-2 border-brand-beige-border pl-4 space-y-2');
+        steps.forEach(log => {
+          const item = el('li');
+          item.append(el('div', 'font-semibold text-stone-800', log.action || 'Update'),
+            el('div', 'text-stone-500', formatDate(log.created_at) + (log.performed_by_name ? ' - by ' + log.performed_by_name : '')));
+          if (log.remarks) item.appendChild(el('div', 'text-stone-600 italic', log.remarks));
+          list.appendChild(item);
+        });
+        if (steps.length === 0) list.appendChild(el('li', 'text-stone-500', 'No steps recorded.'));
+        timeline.appendChild(list);
+        modalContent.appendChild(timeline);
+
         reportModal.classList.remove('hidden');
+        $('modalCloseBtn').focus();
       }
 
-      function hideModal() {
-        reportModal.classList.add('hidden');
+      function hideModal() { reportModal.classList.add('hidden'); }
+      $('closeModalBtn').addEventListener('click', hideModal);
+      $('modalCloseBtn').addEventListener('click', hideModal);
+      reportModal.addEventListener('click', event => { if (event.target === reportModal) hideModal(); });
+      document.addEventListener('keydown', event => { if (event.key === 'Escape') hideModal(); });
+
+      // ---------- load ----------
+      async function load() {
+        paginationInfo.textContent = 'Loading incidents...';
+        try {
+          const response = await window.Eligtas.authFetch(API);
+          if (!response.ok) throw new Error('Status ' + response.status);
+          const data = await response.json();
+          incidents = (Array.isArray(data) ? data : (data.results || []))
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+          applyFilters();
+        } catch (error) {
+          console.error('Could not load incidents:', error);
+          paginationInfo.textContent = 'Could not reach the server. It may be waking up: reload the page in a minute.';
+        }
       }
 
-      closeModalBtn.addEventListener('click', hideModal);
-      modalCloseBtn.addEventListener('click', hideModal);
-      reportModal.addEventListener('click', (e) => {
-        if (e.target === reportModal) hideModal();
-      });
-
-      // Run Initialization
-      fetchIncidents();
+      load();
     });
   </script>
   <script src="js/auth.js"></script>
