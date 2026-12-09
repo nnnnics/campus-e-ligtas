@@ -39,6 +39,8 @@
     ENVIRONMENT: environment,
     API_BASE: apiBase,
     WS_URL: apiBase.replace(/^http/, "ws") + "/ws/emergency/",
+    // Set false to remove the demo toggle and all synthetic dashboard data.
+    DEMO_MODE_ENABLED: true,
 
     // ---- Maps (free tiers only) ----
     // CARTO: plain street map without text (Leaflet engine).

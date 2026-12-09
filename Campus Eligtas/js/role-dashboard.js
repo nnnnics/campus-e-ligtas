@@ -315,6 +315,9 @@
   // Loading (each request is independent)
   // ------------------------------------------------------------
   async function fetchList(url) {
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      return { ok: true, status: 200, items: window.EligtasDemo.items(url) };
+    }
     try {
       const response = await window.Eligtas.authFetch(url);
 
@@ -682,6 +685,10 @@
     updateClock();
     setInterval(updateClock, 1000);
     initializeGpsControl();
+    window.addEventListener("eligtas-demo-refresh", () => loadDashboard());
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      updateGpsControl("Demo mode: live GPS sharing is disabled.");
+    }
 
     const roleBadge = document.getElementById("role-badge");
     if (roleBadge) window.EligtasAlerts.mount(roleBadge.closest("header > div:last-child"));

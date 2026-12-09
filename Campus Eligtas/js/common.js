@@ -29,6 +29,9 @@
 
   // GET a list from the API: { ok, status, items }
   async function fetchList(path) {
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      return { ok: true, status: 200, items: window.EligtasDemo.items(path) };
+    }
     try {
       const response = await window.Eligtas.authFetch(api(path));
       if (!response.ok) return { ok: false, status: response.status, items: [] };

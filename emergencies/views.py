@@ -561,11 +561,12 @@ class DeviceAlertView(APIView):
 
 class DeviceStatusView(APIView):
     """The device asks what is happening with its alert (for the LED).
-    It can also send its GPS location, which keeps its green dot current.
+    GPS is accepted from status reports only while an SOS is open.
 
-    The device reports every 5 seconds, so this view only writes to the
-    database when the device moved 10 m or more, plus a heartbeat every few
-    minutes (see device_presence.py). The live maps still get every move."""
+    The device reports every 5 seconds, so this view only writes the active
+    alert's location when the device moved 10 m or more, plus a heartbeat
+    every few minutes (see device_presence.py). The live maps still get every
+    move during an open alert."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -592,6 +593,13 @@ class DeviceStatusView(APIView):
         except (TypeError, ValueError):
             pass
 
+        incident = device_presence.open_incident(device)
+
+        # Wearable GPS is private while idle. Ignore coordinates on routine
+        # status reports; location updates are accepted only during an SOS.
+        if incident is None:
+            latitude = longitude = None
+
         # Saved only when the device moved 10 m or more (or first report)
         updates = device_presence.report(device, latitude, longitude)
         if updates:
@@ -605,8 +613,6 @@ class DeviceStatusView(APIView):
             Node.objects.filter(pk__in=heartbeat).update(
                 connection="online", last_update=timezone.now()
             )
-
-        incident = device_presence.open_incident(device)
 
         if incident is None:
             return Response({"status": "idle"})

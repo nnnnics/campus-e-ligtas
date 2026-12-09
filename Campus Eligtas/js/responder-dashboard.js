@@ -105,6 +105,12 @@
     lastRoute = { key, at: Date.now(), from: { ...me }, to: { ...target } };
 
     const straight = distanceM(me, target);
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      campusMap.setRoute([[me.lat, me.lng], [target.lat, target.lng]]);
+      routeInfo = "Demo route: " + metersText(straight) + " straight-line distance.";
+      renderList();
+      return;
+    }
     try {
       const url = ROUTER + me.lng + "," + me.lat + ";" + target.lng + "," + target.lat +
         "?overview=full&geometries=geojson";
@@ -364,6 +370,14 @@
     document.getElementById("gps-toggle").addEventListener("click", () => {
       if (watchId === null) startGps(); else stopGps();
     });
+    window.addEventListener("eligtas-demo-refresh", load);
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      const gpsButton = document.getElementById("gps-toggle");
+      gpsButton.disabled = true;
+      me = { lat: 8.4857, lng: 124.6567, at: new Date().toISOString() };
+      showMe();
+      gpsUi(false, "Demo location shown; live GPS sharing is disabled.");
+    }
     window.Eligtas.onLogout(() => { if (watchId !== null) stopGps(); });
 
     const live = window.EligtasLive.connect({

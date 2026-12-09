@@ -26,7 +26,9 @@ INSTALL:
 IMPORTANT:
 - These pages expect /api/buildings/, /api/nodes/, and /api/incidents/.
 - API responses may be a JSON array or a DRF paginated object with a results array.
-- The frontend only displays actual API records. Empty API responses are shown as empty.
+- In live mode, the frontend displays API records; empty API responses stay empty.
+- The dashboard "Start demo" control switches to clearly labeled, synthetic sample values that update every few seconds. Demo data stays in the browser and is never sent to the API; live GPS sharing is disabled in demo mode.
+- To disable the demo site-wide, set DEMO_MODE_ENABLED to false in js/config.js; the toggle and demo values will disappear.
 - The map uses OpenStreetMap tiles with Leaflet, not Google Maps.
 - The initial map center is an approximate USTP CDO campus area. Real building and node
   markers use the latitude/longitude fields returned by Django.

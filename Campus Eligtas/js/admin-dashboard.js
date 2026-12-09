@@ -128,6 +128,7 @@
 
     document.getElementById("user-role-filter").addEventListener("change", renderUsers);
     document.getElementById("audit-search").addEventListener("input", renderAudit);
+    window.addEventListener("eligtas-demo-refresh", load);
 
     load();
 

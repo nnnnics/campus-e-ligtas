@@ -95,6 +95,12 @@
   }
 
   async function loadMe() {
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      const me = window.EligtasDemo.me();
+      document.getElementById("link-notice").hidden = true;
+      U.setText("device-line", "Your wearable: DEMO-001 (online)");
+      return;
+    }
     try {
       const response = await window.Eligtas.authFetch(U.api("accounts/me/"));
       if (!response.ok) return;
@@ -136,15 +142,18 @@
     }
     U.setText("page-message", "");
 
+    const visibleIncidents = window.EligtasDemo && window.EligtasDemo.enabled()
+      ? result.items.filter(incident => incident.node === "DEMO-001")
+      : result.items;
     list.replaceChildren();
-    if (result.items.length === 0) {
+    if (visibleIncidents.length === 0) {
       list.appendChild(U.el("p",
         "text-sm text-stone-500 bg-white border border-brand-beige-border rounded-xl p-5",
         "You have not sent any alerts. If you press the SOS button, its progress shows here."));
     }
-    result.items.slice(0, 20).forEach(incident => list.appendChild(card(incident)));
+    visibleIncidents.slice(0, 20).forEach(incident => list.appendChild(card(incident)));
 
-    campusMap.setIncidents(result.items.filter(U.isOpen));
+    campusMap.setIncidents(visibleIncidents.filter(U.isOpen));
   }
 
   function renderContacts() {
@@ -181,6 +190,10 @@
 
     loadMe();
     loadAlerts();
+    window.addEventListener("eligtas-demo-refresh", () => {
+      loadMe();
+      loadAlerts();
+    });
     // Updates on your alerts arrive live; poll only while disconnected
     window.EligtasLive.autoRefresh(loadAlerts, live, { fastMs: REFRESH_MS });
   }

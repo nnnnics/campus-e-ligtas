@@ -167,6 +167,13 @@ API). The paths and messages do not change: `/api/device/alert/` and
 if the firmware used plain `http://` before, it needs an HTTPS client
 (`WiFiClientSecure` on the ESP32).
 
+For wearable location privacy, send GPS coordinates with the SOS request to
+`/api/device/alert/`. Do not include coordinates in routine
+`/api/device/status/` reports. The API ignores status-report coordinates until
+an SOS is open, and staff node maps hide the wearable's coordinates when no
+alert is active. Incident records retain the SOS location for verification
+and reporting.
+
 Because the free server can be asleep (below), the firmware should wait up
 to about 90 seconds for an answer and keep retrying an SOS until it gets
 one.

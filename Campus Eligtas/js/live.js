@@ -22,6 +22,10 @@
   function connect(options) {
     const onMessage = options.onMessage || (() => {});
     const onState = options.onState || (() => {});
+    if (window.EligtasDemo && window.EligtasDemo.enabled()) {
+      onState(false);
+      return { isConnected: () => false, onChange: () => {} };
+    }
     let retries = 0;
     let socket = null;
     let stopped = false;

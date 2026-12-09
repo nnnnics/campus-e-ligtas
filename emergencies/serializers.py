@@ -35,10 +35,23 @@ class NodeSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
 
+        # Wearable coordinates are visible on the node only while its SOS is
+        # active. The incident record keeps the alert's location for review.
+        has_open_incident = Incident.objects.filter(node=instance).exclude(
+            status__in=device_presence.FINAL_STATUSES
+        ).exists()
+        if not has_open_incident:
+            data["latitude"] = None
+            data["longitude"] = None
+
         # Most 5-second reports are not saved (see device_presence.py):
         # show the newest report the server has in memory
         state = device_presence.live(instance.node_id)
-        if state and (instance.last_update is None or state[0] > instance.last_update):
+        if (
+            has_open_incident
+            and state
+            and (instance.last_update is None or state[0] > instance.last_update)
+        ):
             seen_at, latitude, longitude = state
             data["last_update"] = self.fields["last_update"].to_representation(seen_at)
             if latitude is not None:
@@ -181,12 +194,10 @@ class DeviceAlertSerializer(serializers.Serializer):
         latitude = validated_data.get("latitude")
         longitude = validated_data.get("longitude")
 
-        # If the GPS had no fix, use the device's last known location
+        # If the triggered SOS omitted coordinates, use only a location from
+        # this server session while the device has been reporting for an alert.
         if latitude is None or longitude is None:
-            latitude, longitude = (
-                device_presence.position(node.node_id)
-                or (node.latitude, node.longitude)
-            )
+            latitude, longitude = device_presence.position(node.node_id) or (None, None)
 
         incident = Incident.objects.create(
             node=node,
@@ -204,8 +215,7 @@ class DeviceAlertSerializer(serializers.Serializer):
         )
 
         node.connection = "online"
-        if latitude is not None and longitude is not None:
-            node.latitude, node.longitude = latitude, longitude
+        node.latitude, node.longitude = latitude, longitude
         node.save()
 
         return incident
