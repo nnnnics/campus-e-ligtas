@@ -281,6 +281,23 @@ not raise the instance count: with two or more instances, a dashboard
 connected to one would miss alerts handled by the other. Scaling out needs
 Redis (`channels_redis`) for both.
 
+## Phones, dark mode and keyboard
+
+Every staff page loads `css/ui.css` and `js/ui.js` in its `<head>`:
+
+- **Phones and tablets** (narrower than 1024 px): the sidebar becomes a menu
+  behind the button at the top left. Tap outside it or press Escape to close
+  it. Wide tables scroll sideways inside their card.
+- **Dark mode**: off by default, so the pages look exactly as before. The
+  "Dark mode" button above Logout turns it on. The choice is saved in that
+  browser only.
+- **Keyboard**: the first Tab shows "Skip to main content". Buttons and links
+  show a red ring when reached with the keyboard (not on mouse clicks). Pop-up
+  windows keep Tab inside them and give focus back when they close.
+
+A new page with the sidebar must include both files in `<head>`;
+`emergencies/tests_web.py` fails if one is missing.
+
 ## Creating accounts (Django admin)
 
 Only the 3 default accounts are created by `seed_accounts`. Everyone else

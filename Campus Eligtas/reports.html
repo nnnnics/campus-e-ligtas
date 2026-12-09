@@ -52,6 +52,8 @@
       tr { break-inside: avoid; }
     }
   </style>
+  <link rel="stylesheet" href="css/ui.css?v=1">
+  <script src="js/ui.js?v=1"></script>
 </head>
 
 <body class="min-h-screen flex antialiased">
@@ -360,7 +362,7 @@
 
         if (filtered.length === 0) {
           const row = el('tr');
-          const cell = el('td', 'text-center py-8 text-stone-400 font-medium', 'No matching incident reports found.');
+          const cell = el('td', 'text-center py-8 text-stone-500 font-medium', 'No matching incident reports found.');
           cell.colSpan = 8;
           row.appendChild(cell);
           tableBody.appendChild(row);
@@ -504,7 +506,7 @@
       // ---------- details ----------
       function detail(label, value) {
         const box = el('div');
-        box.append(el('span', 'text-stone-400 block font-semibold uppercase text-[10px]', label), el('p', 'font-medium text-stone-700', value || '-'));
+        box.append(el('span', 'text-stone-500 block font-semibold uppercase text-[10px]', label), el('p', 'font-medium text-stone-700', value || '-'));
         return box;
       }
 
@@ -525,7 +527,7 @@
 
         const steps = logs(incident);
         const timeline = el('div');
-        timeline.appendChild(el('span', 'text-stone-400 block font-semibold uppercase text-[10px]', 'Timeline'));
+        timeline.appendChild(el('span', 'text-stone-500 block font-semibold uppercase text-[10px]', 'Timeline'));
         const list = el('ol', 'mt-2 border-l-2 border-brand-beige-border pl-4 space-y-2');
         steps.forEach(log => {
           const item = el('li');

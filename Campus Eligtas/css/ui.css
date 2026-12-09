@@ -1,0 +1,184 @@
+/*
+ * Shared accessibility, phone layout and optional dark mode for the staff pages.
+ * Nothing here changes how a page looks on a desktop in the default (light) theme,
+ * except the focus outline, which only appears when someone uses the keyboard.
+ * Loaded by every page that has the E-LIGTAS sidebar; js/ui.js adds the controls.
+ */
+
+/* ---------- keyboard ---------- */
+.ui-skip {
+  position: fixed; left: 12px; top: -60px; z-index: 1000;
+  background: #991B1B; color: #fff; font-weight: 600; font-size: 14px;
+  padding: 10px 16px; border-radius: 8px; text-decoration: none;
+  transition: top .15s;
+}
+.ui-skip:focus { top: 12px; }
+
+/* Visible ring for keyboard users only (text fields keep their own ring) */
+html :is(a, button, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 3px solid #DC2626;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+html main:focus { outline: none; }
+
+.ui-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- theme button in the sidebar ---------- */
+.ui-theme-btn {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; font-size: 14px; font-weight: 500; color: #57534e;
+  background: transparent; border: 0; border-radius: 8px; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.ui-theme-btn:hover { background: #fff; color: #DC2626; }
+.ui-theme-btn i { width: 20px; text-align: center; }
+.ui-wrap { flex-wrap: wrap; row-gap: 8px; }
+.ui-theme-line { flex-basis: 100%; }
+.ui-theme-line .ui-theme-btn { padding-left: 0; }
+
+/* ---------- phones and tablets: slide-in menu ---------- */
+.ui-mobilebar, .ui-backdrop { display: none; }
+
+@media (max-width: 1023.98px) {
+  body > aside.fixed {
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform .2s ease, visibility 0s linear .2s;
+    box-shadow: none;
+  }
+  body.ui-nav-open > aside.fixed {
+    transform: none;
+    visibility: visible;
+    transition: transform .2s ease;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+  }
+  body.ui-nav-open { overflow: hidden; }
+
+  .ui-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 40;
+    background: rgba(28, 25, 23, .45);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  body.ui-nav-open .ui-backdrop { opacity: 1; pointer-events: auto; }
+
+  .ui-mobilebar {
+    display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 30;
+    margin: -1rem -1rem 0; padding: 10px 1rem;
+    background: #EFECE6; border-bottom: 1px solid #E5E0D8;
+  }
+  .ui-mobilebar strong { color: #DC2626; font-weight: 700; letter-spacing: -.01em; }
+  .ui-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 10px;
+    background: #fff; border: 1px solid #E5E0D8; color: #44403c; font-size: 18px; cursor: pointer;
+  }
+
+  body > main.ml-64 {
+    margin-left: 0;
+    padding: 1rem;
+    min-width: 0;
+    width: 100%;
+  }
+  body > main.ml-64 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem !important; }
+
+  /* Page headers: let the title and the buttons stack instead of squeezing */
+  main header.flex { flex-wrap: wrap; gap: .75rem; padding: 1rem; }
+  main header.flex > * { min-width: 0; }
+  main header.flex .flex { flex-wrap: wrap; }
+  main header.flex > div:last-child { justify-content: flex-start; }
+  main header h2 { font-size: 1.25rem; line-height: 1.6rem; }
+
+  /* Wide tables scroll sideways inside their card */
+  .ui-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+}
+
+@media (max-width: 640px) {
+  body > main.ml-64 .p-6 { padding: 1rem; }
+  body > main.ml-64 .gap-6 { gap: 1rem; }
+  /* Bigger touch targets for the small buttons */
+  body > main.ml-64 button { min-height: 36px; }
+}
+
+/* ---------- dark mode (only when the user turns it on) ---------- */
+html.dark { color-scheme: dark; }
+html.dark body { background-color: #1c1917; color: #e7e5e4; }
+
+/* surfaces */
+html.dark .bg-white, html.dark .hover\:bg-white:hover { background-color: #262220; }
+html.dark .bg-white\/20, html.dark .bg-white\/30, html.dark .bg-white\/40 { background-color: rgba(255, 255, 255, .03); }
+html.dark .bg-brand-beige { background-color: #2e2a27; }
+html.dark .bg-brand-beige\/40, html.dark .bg-brand-beige\/50, html.dark .bg-brand-beige\/60,
+html.dark .bg-brand-beige\/70, html.dark .hover\:bg-brand-beige\/50:hover { background-color: rgba(68, 62, 57, .45); }
+html.dark .bg-brand-beige-sidebar, html.dark .ui-mobilebar { background-color: #171412; }
+html.dark .bg-stone-50, html.dark .hover\:bg-stone-50:hover { background-color: #2a2623; }
+html.dark .bg-stone-100, html.dark .hover\:bg-stone-100:hover { background-color: #34302c; }
+html.dark .bg-stone-200, html.dark .hover\:bg-stone-200:hover, html.dark .hover\:bg-stone-200\/70:hover { background-color: #3f3a36; }
+html.dark .hover\:bg-stone-300:hover { background-color: #4a4440; }
+
+/* borders */
+html.dark .border-brand-beige-border, html.dark .border-brand-beige-border\/50,
+html.dark .hover\:border-brand-beige-border:hover, html.dark .border-stone-200, html.dark .border-stone-300,
+html.dark .ui-mobilebar, html.dark .ui-menu-btn { border-color: #3f3a36; }
+html.dark .divide-brand-beige-border > :not([hidden]) ~ :not([hidden]) { border-color: #3f3a36; }
+
+/* text */
+html.dark .text-stone-800 { color: #f5f5f4; }
+html.dark .text-stone-700, html.dark .hover\:text-stone-700:hover { color: #e7e5e4; }
+html.dark .text-stone-600 { color: #d6d3d1; }
+html.dark .text-stone-500, html.dark .text-brand-muted { color: #b5afa9; }
+html.dark .text-stone-400 { color: #948d87; }
+html.dark .text-brand-red, html.dark .hover\:text-brand-red:hover, html.dark .ui-mobilebar strong { color: #f87171; }
+html.dark .text-brand-red-dark, html.dark .hover\:text-brand-red-dark:hover { color: #fca5a5; }
+html.dark ::placeholder { color: #8a837d; }
+
+/* red brand tints */
+html.dark .bg-brand-red-light, html.dark .bg-brand-red-light\/80, html.dark .bg-brand-red-light\/30,
+html.dark .hover\:bg-brand-red-light\/40:hover, html.dark .bg-red-50, html.dark .hover\:bg-red-50:hover,
+html.dark .bg-red-100 { background-color: rgba(248, 113, 113, .14); }
+html.dark .border-red-200, html.dark .border-red-300 { border-color: rgba(248, 113, 113, .35); }
+html.dark .text-red-600, html.dark .text-red-800, html.dark .text-red-900 { color: #fca5a5; }
+
+/* status colours: pale backgrounds become tints, dark text becomes light */
+html.dark .bg-emerald-50, html.dark .bg-emerald-100 { background-color: rgba(52, 211, 153, .14); }
+html.dark .border-emerald-200 { border-color: rgba(52, 211, 153, .35); }
+html.dark .text-emerald-600, html.dark .text-emerald-700, html.dark .text-emerald-800 { color: #6ee7b7; }
+html.dark .bg-amber-50, html.dark .bg-amber-100 { background-color: rgba(251, 191, 36, .14); }
+html.dark .border-amber-200, html.dark .border-amber-300 { border-color: rgba(251, 191, 36, .35); }
+html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800, html.dark .text-amber-900 { color: #fcd34d; }
+html.dark .bg-orange-50 { background-color: rgba(251, 146, 60, .14); }
+html.dark .border-orange-300 { border-color: rgba(251, 146, 60, .35); }
+html.dark .text-orange-600, html.dark .text-orange-800 { color: #fdba74; }
+html.dark .bg-blue-50, html.dark .bg-blue-100, html.dark .bg-sky-50, html.dark .bg-sky-100,
+html.dark .bg-indigo-100 { background-color: rgba(96, 165, 250, .14); }
+html.dark .border-blue-200, html.dark .border-sky-200, html.dark .border-indigo-200 { border-color: rgba(96, 165, 250, .35); }
+html.dark .text-blue-600, html.dark .text-blue-700, html.dark .text-blue-800, html.dark .text-sky-800,
+html.dark .text-indigo-800 { color: #93c5fd; }
+html.dark .bg-purple-100 { background-color: rgba(192, 132, 252, .14); }
+html.dark .border-purple-200 { border-color: rgba(192, 132, 252, .35); }
+html.dark .text-purple-600, html.dark .text-purple-700, html.dark .text-purple-800 { color: #d8b4fe; }
+
+/* form controls */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html.dark select, html.dark textarea {
+  color: #e7e5e4;
+}
+html.dark select option { background: #262220; color: #e7e5e4; }
+
+/* the theme and menu buttons */
+html.dark .ui-theme-btn { color: #d6d3d1; }
+html.dark .ui-theme-btn:hover { background: #262220; color: #f87171; }
+html.dark .ui-menu-btn { background: #262220; color: #e7e5e4; }
+
+/* map pop-ups and controls keep readable text */
+html.dark .leaflet-popup-content-wrapper, html.dark .leaflet-popup-tip { background: #262220; color: #e7e5e4; }
+html.dark .leaflet-bar a { background: #262220; color: #e7e5e4; border-color: #3f3a36; }
+html.dark .leaflet-control-attribution { background: rgba(28, 25, 23, .8); color: #b5afa9; }
+html.dark .leaflet-control-attribution a { color: #f87171; }

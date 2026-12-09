@@ -70,3 +70,25 @@ class WebPageCspTests(SimpleTestCase):
         self.assertIn(f"wss://{host}", connect)
         api_env = RENDER_YAML.read_text(encoding="utf-8")
         self.assertRegex(api_env, rf"key: ALLOWED_HOSTS\s+value: {re.escape(host)}\b")
+
+
+class SharedUiTests(SimpleTestCase):
+    """Phone menu, dark mode and keyboard help come from css/ui.css + js/ui.js."""
+
+    def test_every_staff_page_loads_the_shared_ui_files(self):
+        missing = []
+        for page in sorted(WEB_DIR.glob("*.html")):
+            html = page.read_text(encoding="utf-8")
+            if "<aside" not in html:
+                continue  # the login page has no sidebar
+            for needed in ('href="css/ui.css', 'src="js/ui.js'):
+                if needed not in html:
+                    missing.append(f"{page.name}: {needed}")
+            # ui.js must load in <head> so a saved dark theme applies before the page paints
+            if html.find('src="js/ui.js') > html.find("</head>"):
+                missing.append(f"{page.name}: js/ui.js outside <head>")
+        self.assertEqual(missing, [])
+
+    def test_shared_ui_files_exist(self):
+        self.assertTrue((WEB_DIR / "css" / "ui.css").is_file())
+        self.assertTrue((WEB_DIR / "js" / "ui.js").is_file())
