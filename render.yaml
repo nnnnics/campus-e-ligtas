@@ -110,6 +110,10 @@ services:
         source: /settings
         destination: /settings.html
     headers:
+      # Phones must pick up a new service worker on the next visit
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
       - path: /*
         name: X-Frame-Options
         value: DENY

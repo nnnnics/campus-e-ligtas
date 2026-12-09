@@ -245,3 +245,12 @@ CHANNEL_LAYERS = {
         "BACKEND": "channels.layers.InMemoryChannelLayer",
     },
 }
+
+
+# Web Push (alerts on phones and closed browsers). Free: the browsers' own push
+# services deliver them. Without these two values the server makes a key pair
+# itself and keeps it in the database (emergencies.WebPushKey).
+VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+# Contact the push services may use (an https address or mailto:)
+VAPID_SUBJECT = os.environ.get('VAPID_SUBJECT', 'https://campus-eligtas-web.onrender.com')

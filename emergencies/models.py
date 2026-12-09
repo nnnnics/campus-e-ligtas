@@ -203,3 +203,34 @@ class ResponderLocation(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - Latest GPS Location"
+
+
+class PushSubscription(models.Model):
+    """A browser or installed app that asked for alerts while closed (Web Push).
+    The endpoint is the push service address the browser gave; p256dh and auth
+    encrypt the message so only that browser can read it."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="push_subscriptions"
+    )
+    endpoint = models.URLField(max_length=1000, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Push for {self.user}"
+
+
+class WebPushKey(models.Model):
+    """Server key pair (VAPID) that signs push messages. Made automatically the
+    first time it is needed, unless VAPID_PRIVATE_KEY and VAPID_PUBLIC_KEY are
+    set in the environment. Changing it stops every existing subscription."""
+    private_key = models.CharField(max_length=100)
+    public_key = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return "Web push key"
